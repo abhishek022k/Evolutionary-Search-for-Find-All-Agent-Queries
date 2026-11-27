@@ -9,9 +9,9 @@ as yes until a person checks them.
 import json
 
 QUESTION = "stay_home_boom"
-FILINGS = "data/processed/filings.jsonl"
-LABELS = f"data/processed/labels_full_{QUESTION}_claude-haiku-5-5.jsonl"
-OUT = f"data/shared/answer_key_{QUESTION}.jsonl"
+FILINGS = "collections/sec/data/filings.jsonl"
+LABELS = f"collections/sec/data/labels_full_{QUESTION}_claude-haiku-5-5.jsonl"
+OUT = f"collections/sec/data/shared/answer_key_{QUESTION}.jsonl"
 
 filing_ids = [json.loads(line)["filing_id"] for line in open(FILINGS)]
 if len(filing_ids) != len(set(filing_ids)):

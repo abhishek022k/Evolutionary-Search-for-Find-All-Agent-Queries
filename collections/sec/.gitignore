@@ -1,0 +1,8 @@
+# Heavy, rebuildable: the corpus and its indexes.
+data/filings.jsonl
+data/raw/
+index/
+# Small and shared on purpose: gen0.json, gen0_pilot.json, config.json,
+# data/pilot_ids.txt and the labels live in git so all three of us run the
+# IDENTICAL generation-0 queries and the IDENTICAL answer key. Different gen0
+# files would silently invalidate every cross-lane comparison.

@@ -24,7 +24,7 @@ import numpy as np  # noqa: E402
 from chunk import chunk_filing, read_filings  # noqa: E402
 
 EMBED_BLOCK = 2048
-PILOT_IDS_PATH = "data/processed/pilot_ids.txt"
+PILOT_IDS_PATH = "collections/sec/data/pilot_ids.txt"
 
 
 def file_hash(path):
@@ -171,14 +171,14 @@ def build(cfg, index_dir, subset_ids=None, embedder=None):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--config", default="config.json")
+    p.add_argument("--config", default="collections/sec/config.json")
     p.add_argument("--pilot", action="store_true", help="Only the pilot filings, in index/pilot.")
     p.add_argument("--embed-only", action="store_true", help="Stop after embedding.")
     args = p.parse_args()
 
     cfg = json.load(open(args.config))
     subset = set(open(PILOT_IDS_PATH).read().split()) if args.pilot else None
-    index_dir = "index/pilot" if args.pilot else cfg["index_dir"]
+    index_dir = "collections/sec/index/pilot" if args.pilot else cfg["index_dir"]
     if args.embed_only:
         build_base(cfg, index_dir, subset, make_embedder(cfg["embedding_model"]))
     else:

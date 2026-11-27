@@ -24,7 +24,7 @@ from collections import Counter
 import numpy
 
 from judge import BudgetExhausted, Judge
-from ledger import Ledger, first_rank_per_filing
+from ledger import Ledger, first_rank_per_filing, FOUND
 
 STOPWORDS = set("""
 a all also an and any are as at be been being both business businesses but by can companies
@@ -190,7 +190,7 @@ class EvolutionRun:
                       "query": query.text, "generation": generation,
                       "origin": query.origin, "parents": query.parents,
                       "judgments_spent": 0, "new_found": 0, "found_ids": [],
-                      "hits": 0, "filings_reached": 0}
+                      "hits": 0, "filings_reached": 0, "examined": 0, "rediscovered": 0}
             results[query.query_id] = result
             hits = self.engine.search(query.branch, query.text, self.cfg["search_k"])
             result["hits"] = len(hits)
@@ -198,6 +198,10 @@ class EvolutionRun:
             if not hits:
                 continue
             self._observe(hits, query.query_id, generation)
+            top_all = list(first_rank_per_filing(hits))[:depth]
+            result["examined"] = len(top_all)
+            result["rediscovered"] = sum(
+                1 for f in top_all if self.ledger.state(f) == FOUND)
             candidates = self.ledger.top_unjudged(hits, depth)
             self._judge_all(candidates, query.query_id, generation, "search", result)
         return results
@@ -271,6 +275,7 @@ class EvolutionRun:
                 "query": f"amplify from {n_finds} finds", "generation": generation,
                 "origin": "amplify", "parents": [], "judgments_spent": 0,
                 "new_found": 0, "found_ids": [], "hits": 0, "filings_reached": 0,
+                "examined": 0, "rediscovered": 0,
                 "by_vector_seeds": 0, "word_queries": []}
 
     def amplify(self, found_ids, generation, result):
@@ -318,6 +323,12 @@ class EvolutionRun:
 
         result["filings_reached"] = len(merged)
         order = [f for f, _ in sorted(merged.items(), key=lambda kv: (kv[1], kv[0]))]
+        # raw-fitness bookkeeping: amplify needs the same examined/rediscovered
+        # counters as a search query, or it scores 0 under fitness_mode="raw" and
+        # the ablation would silently disable amplify as well.
+        top_all = order[:cap]
+        result["examined"] = len(top_all)
+        result["rediscovered"] = sum(1 for f in top_all if self.ledger.state(f) == FOUND)
         candidates = self.ledger.top_unjudged(
             [(None, f, i + 1) for i, f in enumerate(order)], cap)
         self._judge_all(candidates, result["query_id"], generation, "amplify", result)
@@ -325,10 +336,24 @@ class EvolutionRun:
 
     # -- steps 3 and 4: score and select ------------------------------------
 
-    @staticmethod
-    def fitness(result):
-        """New relevant filings per judgment. Re-finding known filings is worth nothing."""
+    def fitness(self, result):
+        """New relevant filings per judgment. Re-finding known filings is worth nothing.
+
+        ABLATION `fitness_mode`:
+          "novelty" (default) -- new_found / spent. Rewards opening new ground.
+          "raw"               -- precision over the query's own top-`judge_depth`
+                                 filings, counting ones an earlier query already
+                                 confirmed. A query that re-finds the same filings
+                                 every generation keeps scoring well, so the
+                                 population converges instead of spreading. This is
+                                 what a naive implementation does.
+        """
         spent = result["judgments_spent"]
+        if self.cfg.get("fitness_mode", "novelty") == "raw":
+            examined = result.get("examined", 0)
+            if not examined:
+                return 0.0
+            return (result["new_found"] + result.get("rediscovered", 0)) / examined
         return (result["new_found"] / spent) if spent else 0.0
 
     def select_elites(self, population, results):
@@ -336,7 +361,12 @@ class EvolutionRun:
         keep_per_branch = self.cfg.get("elites_per_branch", 1)
         by_branch = {}
         for query in population:
-            by_branch.setdefault(query.branch, []).append(query)
+            # ABLATION `elite_mode`: "global" pools every branch into one bucket, so
+            # the strongest arm takes every slot and the others die out. Measures what
+            # per-branch protection is worth. On TRQA 37.2% of everything the union
+            # finds comes from exactly one arm, so this should hurt.
+            key = "_all" if self.cfg.get("elite_mode", "per_branch") == "global" else query.branch
+            by_branch.setdefault(key, []).append(query)
         elites = []
         for branch in sorted(by_branch):
             # A query that spent nothing has no unjudged results left. It is exhausted,

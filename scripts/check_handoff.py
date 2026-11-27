@@ -76,8 +76,8 @@ def check(filings_path, labels_path, question_id, gen0_path):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--config", default="config.json")
-    p.add_argument("--gen0", default="data/processed/gen0_queries.json")
+    p.add_argument("--config", default="collections/sec/config.json")
+    p.add_argument("--gen0", default="collections/sec/gen0.json")
     args = p.parse_args()
     cfg = json.load(open(args.config))
     problems, warnings, info = check(

@@ -167,7 +167,7 @@ def _differences(built, expected):
 _engine = None
 
 
-def get_engine(config_path="config.json"):
+def get_engine(config_path="collections/sec/config.json"):
     global _engine
     if _engine is None:
         _engine = SearchEngine(json.load(open(config_path)))

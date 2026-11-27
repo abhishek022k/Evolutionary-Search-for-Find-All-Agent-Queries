@@ -9,7 +9,7 @@ import json
 import os
 import time
 
-CONFIG = json.load(open("config.json"))
+CONFIG = json.load(open("collections/sec/config.json"))
 # From the config, so labelling a different question does not silently show the old run.
 PATH = CONFIG["labels_path"]
 QUESTION = CONFIG["question_id"]

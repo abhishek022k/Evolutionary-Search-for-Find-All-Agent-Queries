@@ -60,7 +60,7 @@ def total_relevant(run_dir, args):
     labels = load_labels(labels_path, question)
     filing_ids = [json.loads(l)["filing_id"] for l in open(cfg["filings_path"])]
     if meta.get("pilot") or args.pilot:
-        pilot = set(open("data/processed/pilot_ids.txt").read().split())
+        pilot = set(open("collections/sec/data/pilot_ids.txt").read().split())
         filing_ids = [f for f in filing_ids if f in pilot]
     return sum(bool(labels.get(f)) for f in filing_ids), meta
 
@@ -228,7 +228,7 @@ def compare(runs):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("run_dirs", nargs="+")
-    p.add_argument("--config", default="config.json")
+    p.add_argument("--config", default="collections/sec/config.json")
     p.add_argument("--labels")
     p.add_argument("--question")
     p.add_argument("--pilot", action="store_true")

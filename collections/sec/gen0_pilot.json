@@ -1,0 +1,8 @@
+[
+  {"query_id": "g0q1", "branch": "bm25",      "query": "curbside pickup service offered"},
+  {"query_id": "g0q2", "branch": "bm25",      "query": "telehealth virtual visits patients"},
+  {"query_id": "g0q3", "branch": "embedding", "query": "we began offering curbside pickup during the pandemic"},
+  {"query_id": "g0q4", "branch": "embedding", "query": "we expanded telehealth services for our patients"},
+  {"query_id": "g0q5", "branch": "exact",     "query": "curbside"},
+  {"query_id": "g0q6", "branch": "exact",     "query": "telehealth"}
+]

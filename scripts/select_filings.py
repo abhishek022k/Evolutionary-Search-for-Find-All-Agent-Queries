@@ -11,7 +11,7 @@ import json
 import random
 import statistics
 
-CONFIG = json.load(open("config.json"))
+CONFIG = json.load(open("collections/sec/config.json"))
 SEED = CONFIG["seed"]
 N_FILINGS = CONFIG["n_filings"]
 N_PILOT = CONFIG["n_pilot"]
@@ -19,7 +19,7 @@ MIN_1A_WORDS = CONFIG["min_1a_words"]
 
 rows = []
 total = 0
-for path in sorted(glob.glob("data/raw/2020_*.jsonl")):
+for path in sorted(glob.glob("collections/sec/data/raw/2020_*.jsonl")):
     with open(path) as f:
         for line in f:
             total += 1
@@ -43,10 +43,10 @@ sample.sort(key=lambda r: int(r["cik"]))
 pilot_ids = sorted(
     random.Random(SEED + 1).sample([r["filing_id"] for r in sample], N_PILOT))
 
-with open("data/processed/filings.jsonl", "w") as f:
+with open("collections/sec/data/filings.jsonl", "w") as f:
     for r in sample:
         f.write(json.dumps(r) + "\n")
-with open("data/processed/pilot_ids.txt", "w") as f:
+with open("collections/sec/data/pilot_ids.txt", "w") as f:
     f.write("\n".join(pilot_ids) + "\n")
 
 words = [len(r["item_1a"].split()) + len(r["item_7"].split()) for r in sample]

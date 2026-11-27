@@ -1,0 +1,7 @@
+# TRQA's authors ask that no examples appear online in plaintext, and a canary
+# string is embedded in the data. THIS REPO IS PUBLIC. So: deny everything by
+# default and allow back only our own code and notes. Do not weaken this.
+*
+!.gitignore
+!README.md
+!config.json

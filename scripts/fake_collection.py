@@ -11,7 +11,7 @@ import json
 import os
 import re
 
-PILOT_LABELS_PATH = "data/processed/fake_labels_pilot.jsonl"
+PILOT_LABELS_PATH = "collections/sec/data/fake_labels_pilot.jsonl"
 FAKE_QUESTION = "fake_question"
 FAKE_RULE = re.compile(r"curbside|telehealth", re.I)
 
@@ -74,10 +74,10 @@ def write_fake_collection(directory):
 
 
 def write_pilot_labels():
-    wanted = set(open("data/processed/pilot_ids.txt").read().split())
+    wanted = set(open("collections/sec/data/pilot_ids.txt").read().split())
     yes = total = 0
     with open(PILOT_LABELS_PATH, "w") as out:
-        for line in open("data/processed/filings.jsonl"):
+        for line in open("collections/sec/data/filings.jsonl"):
             filing = json.loads(line)
             if filing["filing_id"] in wanted:
                 answer = bool(FAKE_RULE.search(filing["item_1a"] + " " + filing["item_7"]))

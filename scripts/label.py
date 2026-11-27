@@ -25,10 +25,10 @@ import time
 sys.path.insert(0, os.path.dirname(__file__))
 from questions import QUESTIONS  # noqa: E402
 
-CONFIG = json.load(open("config.json"))
-FILINGS_PATH = "data/processed/filings.jsonl"
-PILOT_IDS_PATH = "data/processed/pilot_ids.txt"
-LABELS_GLOB = "data/processed/labels_*.jsonl"
+CONFIG = json.load(open("collections/sec/config.json"))
+FILINGS_PATH = "collections/sec/data/filings.jsonl"
+PILOT_IDS_PATH = "collections/sec/data/pilot_ids.txt"
+LABELS_GLOB = "collections/sec/data/labels_*.jsonl"
 
 # Dollars per million tokens: (input, output) for prompts up to and above 100K tokens.
 PRICES = {
@@ -358,7 +358,7 @@ def main():
         headers = {"anthropic-workspace-id": workspace} if workspace else None
         client = anthropic.AsyncAnthropic(max_retries=8, timeout=300.0, default_headers=headers)
     question_tag = "all" if len(args.questions) > 1 else args.questions[0]
-    out_path = f"data/processed/labels_{args.mode}_{question_tag}_{args.model}.jsonl"
+    out_path = f"collections/sec/data/labels_{args.mode}_{question_tag}_{args.model}.jsonl"
     asyncio.run(run(args, client, filings, out_path))
     print(f"Saved to {out_path}")
 

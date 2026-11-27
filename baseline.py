@@ -20,8 +20,8 @@ from search import SearchEngine, first_rank_per_filing
 from judge import BudgetExhausted, Judge, load_labels
 from ledger import Ledger
 
-GEN0_PATH = "data/processed/gen0_queries.json"
-PILOT_IDS_PATH = "data/processed/pilot_ids.txt"
+GEN0_PATH = "collections/sec/gen0.json"
+PILOT_IDS_PATH = "collections/sec/data/pilot_ids.txt"
 RRF_K = 60
 
 
@@ -60,7 +60,7 @@ def run_baseline(engine, queries, labels, filing_ids, budget, log_dir, k=None):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--config", default="config.json")
+    p.add_argument("--config", default="collections/sec/config.json")
     p.add_argument("--budget", type=int)
     p.add_argument("--gen0", default=GEN0_PATH)
     p.add_argument("--labels")
@@ -80,7 +80,7 @@ def main():
                          '{"query_id", "branch", "query"}.')
 
     subset = set(open(PILOT_IDS_PATH).read().split()) if args.pilot else None
-    index_dir = "index/pilot" if args.pilot else cfg["index_dir"]
+    index_dir = "collections/sec/index/pilot" if args.pilot else cfg["index_dir"]
     engine = SearchEngine(cfg, index_dir=index_dir, subset_ids=subset)
     filing_ids = [json.loads(line)["filing_id"] for line in open(cfg["filings_path"])]
     if subset is not None:

@@ -26,8 +26,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "scr
 from build_index import file_hash  # noqa: E402
 from questions import QUESTIONS  # noqa: E402
 
-GEN0_PATH = "data/processed/gen0_queries.json"
-PILOT_IDS_PATH = "data/processed/pilot_ids.txt"
+GEN0_PATH = "collections/sec/gen0.json"
+PILOT_IDS_PATH = "collections/sec/data/pilot_ids.txt"
 
 
 def question_text(question_id):
@@ -65,7 +65,7 @@ def git_commit():
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--config", default="config.json")
+    p.add_argument("--config", default="collections/sec/config.json")
     p.add_argument("--budget", type=int)
     p.add_argument("--gen0", default=GEN0_PATH)
     p.add_argument("--labels")
@@ -77,6 +77,11 @@ def main():
     p.add_argument("--breeder-model", help="Override breeder_model, for the breeder ablation.")
     p.add_argument("--judge-depth", type=int, help="Override judge_depth, for tests and sweeps.")
     p.add_argument("--amplify-cap", type=int, help="Override amplify_cap.")
+    p.add_argument("--fitness-mode", choices=["novelty", "raw"],
+                   help="Ablation: novelty fitness (default) or raw yield.")
+    p.add_argument("--elite-mode", choices=["per_branch", "global"],
+                   help="Ablation: per-branch elites (default) or one global pool.")
+    p.add_argument("--elites-per-branch", type=int, help="Override elites_per_branch.")
     p.add_argument("--run-id")
     args = p.parse_args()
 
@@ -92,6 +97,11 @@ def main():
         cfg["judge_depth"] = args.judge_depth
     if args.amplify_cap is not None:
         cfg["amplify_cap"] = args.amplify_cap
+    for flag, key in (("fitness_mode", "fitness_mode"), ("elite_mode", "elite_mode"),
+                      ("elites_per_branch", "elites_per_branch")):
+        v = getattr(args, flag)
+        if v is not None:
+            cfg[key] = v
     labels_path = args.labels or cfg["labels_path"]
     question = args.question or cfg["question_id"]
     if not labels_path or not question:
@@ -102,7 +112,7 @@ def main():
                          '{"query_id", "branch", "query"}.')
 
     subset = set(open(PILOT_IDS_PATH).read().split()) if args.pilot else None
-    index_dir = "index/pilot" if args.pilot else cfg["index_dir"]
+    index_dir = "collections/sec/index/pilot" if args.pilot else cfg["index_dir"]
     engine = SearchEngine(cfg, index_dir=index_dir, subset_ids=subset)
 
     filing_ids = [json.loads(line)["filing_id"] for line in open(cfg["filings_path"])]

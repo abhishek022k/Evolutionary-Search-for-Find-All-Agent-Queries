@@ -41,13 +41,13 @@ AMPLIFY_SAMPLE = 20
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--config", default="config.json")
+    p.add_argument("--config", default="collections/sec/config.json")
     p.add_argument("--pilot", action="store_true")
     args = p.parse_args()
 
     cfg = json.load(open(args.config))
     subset = set(open(PILOT_IDS_PATH).read().split()) if args.pilot else None
-    index_dir = "index/pilot" if args.pilot else cfg["index_dir"]
+    index_dir = "collections/sec/index/pilot" if args.pilot else cfg["index_dir"]
     start = time.time()
     engine = SearchEngine(cfg, index_dir=index_dir, subset_ids=subset)
     print(f"loaded {index_dir} in {time.time() - start:.1f}s (without the embedding model)")
