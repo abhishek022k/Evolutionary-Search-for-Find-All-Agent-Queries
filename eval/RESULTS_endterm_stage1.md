@@ -76,3 +76,43 @@ combination_chemo       flat     135      0.2      32   4.5%      3.3       3   
 Reproduce: `PUBMED_DIR=collections/pubmed python scripts/pubmed/screen.py`. The first
 run encodes the collection (~22–27 min on an M3) and caches it in
 `collections/pubmed/index/`; later runs reuse it.
+
+---
+
+## Lane B — metadata amplify, on vs off
+
+Run 2026-11-28. Free: stub breeder (deterministic, no API) and the oracle MeSH judge.
+Holding the breeder fixed isolates the component: the only difference within a pair is
+`--metadata-amplify`. Budget 4,000, gen0 `collections/pubmed/gen0_<question>.json`, one seed.
+
+```
+question                 arm  judged  found  recall   amplify finds/judged   per 100
+water_pollutants         off   4,000    518   0.868        146 / 700            20.9
+water_pollutants          on   4,000    525   0.879        152 / 650            23.4
+susceptibility_testing   off   4,000    461   0.779        114 / 625            18.2
+susceptibility_testing    on   4,000    493   0.833        143 / 650            22.0
+antibacterials           off   2,965  1,183   0.643        168 / 600            28.0
+antibacterials            on   2,959  1,199   0.651        191 / 600            31.8
+combination_chemo        off   3,886    395   0.876         72 / 700            10.3
+combination_chemo         on   3,830    399   0.885         81 / 650            12.5
+```
+
+1. **On beats off on all four questions**, by +0.7 to +5.4 recall points, and amplify's
+   own yield rises by 2.2–3.8 finds per 100 judged.
+2. **The effect is small because the slot is small.** Amplify is ~16% of the budget
+   (25 per generation), and metadata gets about a third of that by taking turns with
+   vector and word amplify. The component's ceiling is bounded by that cap, not by
+   the metadata signal.
+3. **Nowhere near the plan's "68.3 per 100 for the top co-descriptor".** That number
+   was not reproducible from the repo, and here the question's own key descriptors are
+   hidden. Expect any honest metadata number to be far below it.
+
+**Caveats.** Stub breeder, so this measures the component, not the method; real-breeder
+runs are paid and not yet approved. One seed. `antibacterials` and `combination_chemo`
+hit the 40-generation cap before the budget (stub queries exhaust their rankings and
+spend fewer judgments per generation), so those pairs compare at ~equal but not full
+spend; the on arm spent slightly *less* and still found more. Per-source yield inside
+amplify is not logged, so metadata's own finds per 100 are not separable yet.
+
+Reproduce: `python run_evolution.py --config collections/pubmed/config.json --question
+<q> --gen0 collections/pubmed/gen0_<q>.json --stub [--metadata-amplify]`.
