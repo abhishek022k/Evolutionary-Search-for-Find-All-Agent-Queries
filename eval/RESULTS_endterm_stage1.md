@@ -1,0 +1,78 @@
+# Endterm Stage 1 — results
+
+Raw outputs behind Stage 1 numbers in `endterm_plan.md`, recorded so nobody re-runs
+them to find out what they said.
+
+---
+
+## Lane B — where the embedding's misses sit
+
+Run 2026-11-27. Plan: `endterm_plan.md` section 6.
+
+**Question.** Our earlier claim was about where **BM25's** misses sit. The professor's
+critique is about the **embedding** failing. If the embedding's misses were spread evenly
+over the collection, no stratified sampler could find them faster than uniform sampling,
+and stratified immigrants (Stage 2) would only help the BM25 arm.
+
+**Answer: they are concentrated, about as much as BM25's.** Half of each arm's misses sit
+in a small slice of the collection under both partitions that the arm cannot target,
+and nowhere near that under the random null.
+
+### Setup
+
+- 72,297 MEDLINE abstracts, exploded MeSH key (tree ∪ PharmacologicalAction).
+- Each arm is the screen's fused gen0 ranking (2 BM25 / 3 embedding queries, RRF), judged
+  to budget 2,000. **Misses** = relevant documents outside that top 2,000. The embedding
+  arm is the flat index (`flat` below); HNSW is identical here (index gap 0.00).
+- Three partitions of the collection:
+  - **journal**: `MedlineJournalInfo/NlmUniqueID`, 4,262 journals. Neither arm can see it.
+  - **k-means**: 40 cells over the bge-small embeddings, faiss, seed 0. The embedding's own space.
+  - **random**: 40 cells, uniform, seed 0. The null.
+- **cells / share**: take cells in order of most misses first, and stop once they hold half
+  of the arm's misses. *Share* is the fraction of the whole collection in those cells,
+  which is the cost of sampling them.
+- **top/100**: misses per 100 documents in the single richest cell, i.e. what blind
+  sampling there would yield. **uniform** is the same over the whole collection.
+
+### Table
+
+```
+question                 arm  misses  uniform     journal (4,262)            kmeans (40)            random (40)
+                                                cells  share  top/100   cells  share  top/100   cells  share  top/100
+water_pollutants        BM25     282      0.4       9   1.1%     14.8       1   2.7%      9.1      15  37.5%      0.8
+water_pollutants        flat     165      0.2       8   1.2%     32.0       2   4.2%      3.9      13  32.6%      0.6
+susceptibility_testing  BM25     259      0.4      26   7.4%     36.4       2   5.4%      4.8      14  35.1%      0.7
+susceptibility_testing  flat     232      0.3      23   4.7%     28.8       2   5.4%      4.3      13  32.6%      0.7
+antibacterials          BM25   1,102      1.5     120  16.4%     51.5       5  11.8%      9.5      18  45.1%      2.1
+antibacterials          flat   1,320      1.8     129  16.3%     24.4       5  11.9%     11.9      18  45.2%      2.3
+combination_chemo       BM25     225      0.3      29   4.4%      3.3       2   5.9%      5.6      14  35.2%      0.7
+combination_chemo       flat     135      0.2      32   4.5%      3.3       3   7.9%      1.2      11  27.5%      0.4
+```
+
+### What to take from it
+
+1. **Embedding misses are concentrated.** Covering half of them costs **1–16% of the
+   collection by journal** and **4–12% by k-means cell**, against **27–45% for random
+   cells**. Per question, the embedding row is within a few points of the BM25 row.
+2. **They cluster in the embedding's own space, just not near the query.** Two to five
+   of 40 k-means cells hold half the embedding's misses. Those documents are close to
+   each other and far from every gen0 query vector. This is the semantic gap seen from
+   the other side.
+3. **The richest k-means cell beats uniform by ~6–20×** (1.2–11.9 vs 0.2–1.8 per 100 for
+   the embedding arm). On `antibacterials`, BM25's richest cell gives 9.5 per 100, the
+   only number from the withdrawn Stage 0 table that survived (it claimed 9.4).
+4. **`antibacterials` is the broad case.** Its misses spread over ~120 journals, so a
+   journal stratifier pays 16% of the collection there, against 1–7% elsewhere.
+
+### Caveats
+
+- **Journal top/100 is noisy.** The richest journal can be small, so its yield rests on
+  few documents. Use the *share* column for journal, and top/100 mainly for k-means.
+- **Ordering by miss count is an oracle view.** It uses the key to rank cells, so the
+  *share* column is the best case for a stratifier, not what a blind sampler achieves.
+  Stage 2 measures the blind version at equal budget.
+- **One seed** for k-means and the random null.
+
+Reproduce: `PUBMED_DIR=collections/pubmed python scripts/pubmed/screen.py`. The first
+run encodes the collection (~22–27 min on an M3) and caches it in
+`collections/pubmed/index/`; later runs reuse it.

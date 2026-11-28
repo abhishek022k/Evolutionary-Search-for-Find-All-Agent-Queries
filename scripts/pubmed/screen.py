@@ -11,7 +11,8 @@ deployment actually runs, so flat minus HNSW is the index gap.
 Generation 0 queries were written from the MeSH scope note alone, before looking
 at any label, per the leakage rule.
 """
-import gzip, os, time
+import gzip, hashlib, os, time
+from collections import Counter
 from collections import defaultdict
 os.environ["HF_HUB_OFFLINE"] = "1"
 import xml.etree.ElementTree as ET
@@ -72,7 +73,7 @@ QUESTIONS = {
 }
 
 t0 = time.time()
-texts, descs = [], []
+texts, descs, journals = [], [], []
 for path in FILES:
     with gzip.open(path, "rb") as fh:
         for _, el in ET.iterparse(fh, events=("end",)):
@@ -93,6 +94,7 @@ for path in FILES:
                     if dn is not None:
                         ds.add(dn.text)
             descs.append(ds)
+            journals.append(mc.findtext("MedlineJournalInfo/NlmUniqueID"))
             el.clear()
     print(f"  parsed {path.split('/')[-1]}: {len(texts):,} usable so far", flush=True)
 
@@ -111,8 +113,15 @@ bm.index(bm25s.tokenize(texts, stopwords="en", stemmer=stem, show_progress=False
 print(f"bm25 indexed  [{time.time()-t0:.0f}s]", flush=True)
 
 model = SentenceTransformer("BAAI/bge-small-en-v1.5")
-V = np.asarray(model.encode(texts, batch_size=256, normalize_embeddings=True,
-                            show_progress_bar=False), dtype="float32")
+# Encoding is ~27 min on an M3; cache keyed by the exact texts so a changed parse re-encodes.
+VEC = (os.environ.get("PUBMED_DIR", "collections/pubmed") + "/index/bge-small-"
+       + hashlib.sha1("\0".join(texts).encode()).hexdigest()[:12] + ".npy")
+if os.path.exists(VEC):
+    V = np.load(VEC)
+else:
+    V = np.asarray(model.encode(texts, batch_size=256, normalize_embeddings=True,
+                                show_progress_bar=False), dtype="float32")
+    os.makedirs(os.path.dirname(VEC), exist_ok=True); np.save(VEC, V)
 flat = faiss.IndexFlatIP(V.shape[1]); flat.add(V)
 print(f"flat index built  [{time.time()-t0:.0f}s]", flush=True)
 
@@ -149,6 +158,7 @@ print("\n" + "=" * 100)
 print(f"{'question':<22} {'label':>10} {'rel':>6} {'dens':>6} {'exact':>6} "
       f"{'BM25':>6} {'flat':>6} {'HNSW':>6} {'gap':>5} {'HYBRID':>7} {'headroom':>9}")
 print("=" * 100, flush=True)
+screened = []
 for name, cfg in QUESTIONS.items():
     bm_r = [bm25_rank(q) for q in cfg["bm25"]]
     em_r = [embed_rank(q, flat) for q in cfg["embed"]]
@@ -160,6 +170,8 @@ for name, cfg in QUESTIONS.items():
     tree, pa_set = mesh_key(cfg["desc"], BY_NAME, BY_TREE, PA)
     for label, keys in (("bare", {cfg["desc"]}), ("exploded", tree | pa_set)):
         rel = {i for i, ds in enumerate(descs) if ds & keys}
+        if label == "exploded":
+            screened.append((name, fused, rel))
         if not rel:
             continue
         rec = {k: len(rel & set(v[:BUDGET])) / len(rel) for k, v in fused.items()}
@@ -170,4 +182,42 @@ for name, cfg in QUESTIONS.items():
 print("=" * 100)
 print("headroom = what the best static arm leaves unfound: the room evolution has to win in.")
 print("gap      = flat minus HNSW: what approximate search loses against exact search.")
+
+# Where do each arm's misses sit? Evaluation, not search, so reading the key is fine.
+# Journal is invisible to both arms; k-means cells live in the embedding's own space;
+# random cells are the null. Cells are taken most-misses-first.
+CELLS, SEED = 40, 0
+km = faiss.Kmeans(V.shape[1], CELLS, niter=20, seed=SEED); km.train(V)
+parts = {"journal": journals, "kmeans": km.index.search(V, 1)[1][:, 0].tolist(),
+         "random": np.random.default_rng(SEED).integers(CELLS, size=N).tolist()}
+
+
+def half_cover(miss, cell, size):
+    """Fewest cells holding half the misses -> (cells, their share of docs, finds/100 in top cell)."""
+    per = Counter(cell[i] for i in miss).most_common()
+    got = docs = 0
+    for k, (c, m) in enumerate(per, 1):
+        got += m; docs += size[c]
+        if 2 * got >= len(miss):
+            break
+    return k, docs / len(cell), 100 * per[0][1] / size[per[0][0]]
+
+
+assert half_cover({0, 1, 2}, ["a", "a", "b", "c"], Counter("aabc")) == (1, 0.5, 100.0)
+
+print(f"\nWHERE THE MISSES SIT  (cells holding half of each arm's misses at budget "
+      f"{BUDGET:,}; uniform = finds/100 sampling the whole collection)")
+print("=" * 100)
+print(f"{'question':<22} {'arm':>5} {'misses':>7} {'uniform':>8}   " + "   ".join(
+    f"{p + f' ({len(set(c)):,})':>27}" for p, c in parts.items()))
+print(f"{'':<22} {'':>5} {'':>7} {'':>8}   " + "   ".join(
+    f"{'cells  share  top/100':>27}" for _ in parts))
+print("=" * 100)
+for name, fused, rel in screened:
+    for arm in ("BM25", "flat"):
+        miss = rel - set(fused[arm][:BUDGET])
+        row = [half_cover(miss, c, Counter(c)) for c in parts.values()]
+        print(f"{name:<22} {arm:>5} {len(miss):>7,} {100 * len(miss) / N:>8.1f}   "
+              + "   ".join(f"{k:>14,} {s:>5.1%} {y:>8.1f}" for k, s, y in row), flush=True)
+print("=" * 100)
 print(f"[total {time.time()-t0:.0f}s]")
