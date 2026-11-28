@@ -14,6 +14,7 @@ its neighbourhood. The population prunes dead directions without an explicit rul
 This module takes the engine as an argument and never imports search itself, so the
 tests run with no index and no torch. numpy is used only for one dot product.
 """
+import itertools
 import json
 import math
 import os
@@ -323,11 +324,13 @@ class EvolutionRun:
             return result
 
         merged = {}
+        by_source = {"vector": {}, "words": {}, "metadata": {}}
 
-        def absorb(hits):
+        def absorb(hits, source):
             for filing_id, rank in first_rank_per_filing(hits).items():
-                if rank < merged.get(filing_id, math.inf):
-                    merged[filing_id] = rank
+                for ranks in (merged, by_source[source]):
+                    if rank < ranks.get(filing_id, math.inf):
+                        ranks[filing_id] = rank
 
         # (a) more like this, by meaning: seed from each find's best chunk
         amp_k = max(self.cfg.get("amplify_k", 200), cap)
@@ -343,7 +346,7 @@ class EvolutionRun:
             result["by_vector_seeds"] += 1
             result["hits"] += len(hits)
             self._observe(hits, result["query_id"] + "-vec", generation, record=False)
-            absorb(hits)
+            absorb(hits, "vector")
 
         # (b) more like this, by words: distinctive terms and repeated phrases
         for branch, text in self.word_queries(found_ids):
@@ -354,7 +357,7 @@ class EvolutionRun:
                 continue
             result["hits"] += len(hits)
             self._observe(hits, f"{result['query_id']}-{branch}", generation)
-            absorb(hits)
+            absorb(hits, "words")
 
         # (c) more like this, by metadata: terms the finds share more than chance
         if self.metadata:
@@ -364,7 +367,7 @@ class EvolutionRun:
             if hits:
                 result["hits"] += len(hits)
                 self._observe(hits, f"{result['query_id']}-meta", generation)
-                absorb(hits)
+                absorb(hits, "metadata")
 
         result["filings_reached"] = len(merged)
         order = [f for f, _ in sorted(merged.items(), key=lambda kv: (kv[1], kv[0]))]
@@ -374,10 +377,32 @@ class EvolutionRun:
         top_all = order[:cap]
         result["examined"] = len(top_all)
         result["rediscovered"] = sum(1 for f in top_all if self.ledger.state(f) == FOUND)
-        candidates = self.ledger.top_unjudged(
-            [(None, f, i + 1) for i, f in enumerate(order)], cap)
+        if self.metadata:
+            candidates = self._take_turns(by_source, cap)
+        else:
+            candidates = self.ledger.top_unjudged(
+                [(None, f, i + 1) for i, f in enumerate(order)], cap)
         self._judge_all(candidates, result["query_id"], generation, "amplify", result)
         return result
+
+    def _take_turns(self, by_source, cap):
+        """With metadata on, amplify's sources take turns for the cap.
+
+        The shared-rank merge breaks rank ties by filing id, and vector amplify brings
+        one rank-1 hit per seed while metadata brings one in total, so metadata would
+        get a slot or two by id order rather than merit. Only used with metadata on, so
+        SEC and TRQA runs keep the original merge exactly.
+        """
+        queues = [self.ledger.top_unjudged(
+                      [(None, f, r) for f, r in sorted(ranks.items(), key=lambda kv: (kv[1], kv[0]))],
+                      cap)
+                  for ranks in by_source.values() if ranks]
+        out = []
+        for group in itertools.zip_longest(*queues):
+            for filing_id in group:
+                if filing_id is not None and filing_id not in out:
+                    out.append(filing_id)
+        return out[:cap]
 
     # -- steps 3 and 4: score and select ------------------------------------
 

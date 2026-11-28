@@ -322,6 +322,10 @@ def main():
                 {h[1] for h in hits} == {f for f in engine.filing_ids if labels[f]}
                 and all(h[0] in engine.chunks_of(h[1]) for h in hits))
     ok &= check("fewer than two tagged finds gives nothing", run.metadata_hits(found[:1]) == ([], []))
+    a, b, c, x, y = engine.filing_ids[:5]
+    ok &= check("sources take turns, so metadata is not crowded out by vector rank ties",
+                run._take_turns({"vector": {a: 1, b: 1, c: 1}, "words": {},
+                                 "metadata": {x: 1, y: 2}}, 4) == [a, x, b, y])
     try:
         run.run(gen0)
     finally:
