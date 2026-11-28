@@ -1,6 +1,6 @@
 # PubMed + MeSH
 
-72,279 MEDLINE abstracts with text, from baseline files `pubmed26n0899`-`0902`
+72,297 MEDLINE abstracts with text, from baseline files `pubmed26n0899`-`0902`
 (~2016-2018). The MeSH descriptor is the ground truth: **gold labels, complete over
 indexed records, and free.**
 

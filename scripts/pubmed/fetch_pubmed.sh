@@ -1,7 +1,7 @@
 #!/bin/bash
 # Fetch the four PubMed 2026 baseline files our collection is built from.
 #
-# These four and no others. The collection is "72,279 MEDLINE abstracts" only
+# These four and no others. The collection is "72,297 MEDLINE abstracts" only
 # because it is exactly these files; swap one and every recall number in
 # eval/RESULTS_endterm_stage0.md moves. The md5s below are NCBI's own, verified
 # byte-identical against Abhi's copy on 2026-11-27 -- so a fresh download here

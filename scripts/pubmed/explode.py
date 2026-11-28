@@ -8,7 +8,7 @@ Exploded set = the descriptor plus every descriptor whose tree number has one of
 the target's tree numbers as a prefix. A descriptor can sit at several places in
 the hierarchy, so we union over all of its tree numbers.
 """
-import sys, collections
+import os, sys, collections
 
 TREES = os.environ.get("PUBMED_DIR", "collections/pubmed") + "/mesh/mtrees2025.bin"
 

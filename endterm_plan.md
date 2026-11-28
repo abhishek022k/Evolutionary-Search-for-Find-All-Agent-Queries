@@ -75,7 +75,7 @@ the constraint anywhere in this project.
 | collection | size | questions | labels | judgment budget |
 |---|---:|---:|---|---:|
 | **SEC** 10-Ks | 3,000 | 1 (+multi-hop) | ours, Haiku | as midterm *(keep comparable)* |
-| **PubMed** abstracts | 72,279 | 4 | **gold** MeSH | **4,000** |
+| **PubMed** abstracts | 72,297 | 4 | **gold** MeSH | **4,000** |
 | **TRQA** ecommerce | 3.28M passages | 900 | KB-derived | **1,000** |
 
 **Why these budgets.** Budget is **per collection**, not global. PubMed has 451–1,841
@@ -231,7 +231,7 @@ That is the pooled-qrels failure we rejected TREC-COVID for, inside our own key.
 
 Use `mesh/mesh_key.py` → `mesh_key(descriptor)` returns `(tree_set, pa_set)`. Union them.
 
-**Corrected screen (72,279 abstracts, efSearch 2500 ≥ depth 2000):**
+**Corrected screen (72,297 abstracts, efSearch 2500 ≥ depth 2000):**
 
 | question | relevant | density | exact | BM25 | flat | HNSW | hybrid | **headroom** |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -260,17 +260,25 @@ Recommendation — yes, it has the most headroom we have.
 
 ### Stage 2 — stratified immigrants
 
-Ablate all three partitions at equal budget with lineage tracking:
+Ablate all three partitions at equal budget with lineage tracking.
 
-| partition | cells | cost of covering half of BM25's misses |
-|---|---:|---|
-| journal | 2,979 | 8 journals = **1.6%** of collection ← quiet winner |
-| embedding k-means | 40 | 2 cells = 4.0% |
-| random (null) | 40 | 11 cells = 27.6% |
+> **The old BM25-miss table here was withdrawn on 2026-11-28.** It claimed 2,979
+> journals; the frozen collection has **4,262** under every journal field
+> (`Title`, `ISOAbbreviation`, `MedlineTA`, `NlmUniqueID`, `ISSN`), and no
+> frequency threshold or per-question subset reproduces 2,979 either. The script
+> behind it does not exist in the repo or in git history, so the number cannot be
+> sourced and is not citable. It came from some other collection.
 
-Blind sampling in the richest cluster yields **9.4 per 100, ~10× uniform**. Principle:
-**stratify on a dimension the search engine is blind to.** Journal is not in the abstract
-text. For descriptors use the 16 coarse top-level trees, never specific terms.
+**Use Sid's measured numbers instead** (`scripts/pubmed/screen.py`, concentration
+table). Covering half the *embedding* misses costs **1-16% of the collection by
+journal** and **4-12% by k-means cluster**, against **27-45% for random cells** --
+so the embedding's misses are as concentrated as BM25's were claimed to be, which
+is the result the professor's critique actually turns on. Blind sampling in the
+richest `antibacterials` cluster yields **9.5 per 100**.
+
+Principle unchanged: **stratify on a dimension the search engine is blind to.**
+Journal is not in the abstract text. For descriptors use the 16 coarse top-level
+trees, never specific terms.
 
 ### Stage 3 — all 4 PubMed questions at budget 4,000; SEC multi-hop (**budget-gated**, ~$7.50 — do not spend until T1 and T2 exist).
 

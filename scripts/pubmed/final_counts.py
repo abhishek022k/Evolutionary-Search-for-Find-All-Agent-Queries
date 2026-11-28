@@ -1,6 +1,6 @@
 import os, gzip, sys, collections
 import xml.etree.ElementTree as ET
-sys.path.insert(0, os.environ.get("PUBMED_DIR", "collections/pubmed") + "/mesh")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mesh_key import load_trees, load_pa, mesh_key
 
 DATA = os.environ.get("PUBMED_DIR", "collections/pubmed") + "/data"

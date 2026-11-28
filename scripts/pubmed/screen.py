@@ -18,7 +18,7 @@ import xml.etree.ElementTree as ET
 import numpy as np, bm25s, Stemmer, faiss
 from sentence_transformers import SentenceTransformer
 import sys
-sys.path.insert(0, os.environ.get("PUBMED_DIR", "collections/pubmed") + "/mesh")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mesh_key import load_trees, load_pa, mesh_key
 
 DATA = os.environ.get("PUBMED_DIR", "collections/pubmed") + "/data"

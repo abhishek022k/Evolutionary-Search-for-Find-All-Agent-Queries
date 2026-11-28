@@ -1,5 +1,5 @@
 """Stage 1 of the union measurement: dump BM25 top-1000 passage IDs per query."""
-import json, time
+import json, os, time
 from pyserini.search.lucene import LuceneSearcher
 
 D = os.environ.get("TRQA_DIR", "collections/trqa/data")

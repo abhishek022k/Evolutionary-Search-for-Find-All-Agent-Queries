@@ -14,7 +14,7 @@ irrelevant, and a search that correctly finds them is scored as making an error.
 That is the pooled-qrels failure we rejected TREC-COVID for, reproduced inside
 our own key.
 """
-import collections
+import collections, os
 
 M = os.environ.get("PUBMED_DIR", "collections/pubmed") + "/mesh"
 TREES, DESC = f"{M}/mtrees2025.bin", f"{M}/d2025.bin"

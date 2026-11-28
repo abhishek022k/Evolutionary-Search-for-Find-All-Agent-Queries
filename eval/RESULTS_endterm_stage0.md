@@ -9,7 +9,7 @@ Run 2026-11-26. Plan: `endterm_plan.md` sections 2 and 3.
 
 ## PubMed — corrected screen
 
-72,279 MEDLINE abstracts (files `pubmed26n0899`-`0902`), budget 2,000, depth 2,000,
+72,297 MEDLINE abstracts (files `pubmed26n0899`-`0902`), budget 2,000, depth 2,000,
 HNSW M=32 efC=200 **efSearch=2500** (efS must be >= depth; the earlier 512 was invalid).
 Answer key = MeSH tree subtree **union** PharmacologicalAction (`scripts/pubmed/mesh_key.py`).
 
@@ -138,3 +138,43 @@ queries and reproduces the intended pathology -- a query finding **nothing new**
 Also verified: **budget is a bit-exact prefix.** `budget` is only a stop condition and
 `.remaining` is never read, so a 4,000-run's first 2,000 judgments are identical to a
 2,000-run's with the same seed. Every smaller budget comes free on the recall curve.
+
+---
+
+## Corrections — 2026-11-28
+
+Found when Sid reproduced the PubMed screen independently. Both corrections are
+recorded here rather than quietly overwritten, because the rule is that a number
+we cannot reproduce from this repo does not go in the report.
+
+**1. Collection size was 72,279; it is 72,297.** A digit transposition, copied
+into four places. Recounted with the exact parse loop: 14,399 + 19,788 + 18,405
++ 19,705 = 72,297, zero duplicate PMIDs. The screen table is unaffected -- at
+either denominator the density column rounds to the same figures.
+
+**2. The journal-partition table was withdrawn.** It claimed **2,979** journals.
+The frozen collection has **4,262**, and that holds under every journal field:
+
+| field | distinct values |
+|---|---:|
+| `Journal/Title` | 4,261 |
+| `Journal/ISOAbbreviation` | 4,262 |
+| `MedlineJournalInfo/MedlineTA` | 4,262 |
+| `MedlineJournalInfo/NlmUniqueID` | 4,262 |
+| `Journal/ISSN` | 4,260 |
+
+No frequency threshold reproduces 2,979 either (>=2 papers: 4,075; >=5: 3,393;
+>=10: 2,287), nor does the per-question subset of journals holding at least one
+relevant document (103 / 242 / 806 / 211). No script producing it exists in the
+repo or in any branch of git history. The number came from some other
+collection; it is not citable and has been removed from `endterm_plan.md`.
+Sid's measured concentration numbers replace it.
+
+**Why both slipped through.** `screen.py` put `$PUBMED_DIR/mesh` -- a *data*
+directory -- on `sys.path`, and that directory held older copies of
+`mesh_key.py`, `explode.py` and `final_counts.py`. The repo copies were shadowed
+and had never executed; two of them were missing `import os` and would have
+crashed on first run. `sys.path` now points at the script's own directory, so
+shadowing is structurally impossible, and `scripts/test_module_names.py` fails
+the build on a module-level name that was never imported. That check also found
+a third instance, `scripts/trqa/union_stage1_bm25.py`.
