@@ -250,8 +250,12 @@ Recommendation — yes, it has the most headroom we have.
 
 - **Metadata amplify.** Spec is fixed: an **amplify move, not a free branch**. It reads
   the *other* MeSH descriptors off documents the judge has confirmed and scores them by
-  lift. Measured power: top-1 co-descriptor yields **68.3 finds per 100 judged**; top-40
-  covers 87% of the key at 16.9 per 100. BM25 manages ~9.
+  lift, with the question's own key descriptors hidden from it.
+  ~~Measured power: top-1 co-descriptor yields 68.3 finds per 100 judged; top-40 covers
+  87% of the key at 16.9 per 100.~~ **Withdrawn 2026-11-28** -- same problem as the
+  journal table: no script in the repo or in git history produces those numbers. Use the
+  measured on/off result in `eval/RESULTS_endterm_stage1.md` instead (+0.7 to +5.4 recall
+  points, amplify yield up 2.2-3.8 finds per 100 judged, stub breeder).
   *Caveat for the report:* co-descriptors were assigned by the same indexer in the same
   sitting as the label, so this flatters itself relative to deployment.
 - **The embedding-miss concentration test.** ← settles the professor's actual critique.
