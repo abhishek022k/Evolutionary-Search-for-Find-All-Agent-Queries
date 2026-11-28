@@ -28,3 +28,20 @@ confound.
 Questions are reverse-engineered from the key, so we can only ask what MeSH encodes.
 Write generation-0 queries from the descriptor's published **scope note** alone, before
 looking at any label.
+
+## Running evolution and baselines on PubMed
+
+Each abstract is one "filing" with one section (`abstract`), so the SEC pipeline runs
+unchanged with `--config collections/pubmed/config.json`:
+
+    PUBMED_DIR=collections/pubmed python scripts/pubmed/build_collection.py   # filings + MeSH labels, ~1 min
+    python scripts/build_index.py --config collections/pubmed/config.json     # ~15-25 min, once
+    python run_evolution.py --config collections/pubmed/config.json \
+        --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json
+    python baseline.py --config collections/pubmed/config.json \
+        --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json
+
+`gen0_<question>.json` is 2 bm25 / 2 embedding / 2 exact, per the plan: the screen's two
+bm25 queries, its first two embedding queries (the third dropped by rule, not by result),
+its exact phrase, and a second exact phrase written from the scope note alone. The
+breeder's question definitions and corpus wording live in `config.json`.

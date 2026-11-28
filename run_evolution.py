@@ -30,9 +30,9 @@ GEN0_PATH = "collections/sec/gen0.json"
 PILOT_IDS_PATH = "collections/sec/data/pilot_ids.txt"
 
 
-def question_text(question_id):
+def question_text(question_id, cfg=None):
     """The task definition the Generation 0 author worked from. Not the answer key."""
-    q = QUESTIONS.get(question_id)
+    q = (cfg or {}).get("questions", {}).get(question_id) or QUESTIONS.get(question_id)
     if q is None:
         # A typo here would breed against a meaningless prompt and still look fine
         # in the logs, so make it loud rather than silent.
@@ -151,7 +151,7 @@ def main():
           f"budget {budget}, population {len(gen0)}, breeder {breeder.name}")
 
     run = EvolutionRun(engine, labels, filing_ids, cfg, breeder, log_dir, budget,
-                       question_text(question), seed=seed)
+                       question_text(question, cfg), seed=seed)
     try:
         run.run(gen0, max_generations=args.max_generations)
     finally:

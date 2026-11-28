@@ -1,0 +1,8 @@
+[
+  {"query_id": "q1", "branch": "bm25", "query": "chemical compounds polluting rivers lakes streams and seas"},
+  {"query_id": "q2", "branch": "bm25", "query": "contaminants detected in surface water and groundwater samples"},
+  {"query_id": "q3", "branch": "embedding", "query": "occurrence and environmental fate of chemical pollutants in water bodies"},
+  {"query_id": "q4", "branch": "embedding", "query": "we measured concentrations of pollutants in river water samples"},
+  {"query_id": "q5", "branch": "exact", "query": "water pollution"},
+  {"query_id": "q6", "branch": "exact", "query": "water contaminants"}
+]

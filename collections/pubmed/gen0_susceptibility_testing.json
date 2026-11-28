@@ -1,0 +1,8 @@
+[
+  {"query_id": "q1", "branch": "bm25", "query": "antimicrobial susceptibility testing of bacterial isolates"},
+  {"query_id": "q2", "branch": "bm25", "query": "minimum inhibitory concentration determination disk diffusion"},
+  {"query_id": "q3", "branch": "embedding", "query": "we tested the efficacy of antimicrobial agents against microorganisms"},
+  {"query_id": "q4", "branch": "embedding", "query": "broth microdilution assay measuring drug sensitivity of isolates"},
+  {"query_id": "q5", "branch": "exact", "query": "susceptibility testing"},
+  {"query_id": "q6", "branch": "exact", "query": "minimum inhibitory concentration"}
+]

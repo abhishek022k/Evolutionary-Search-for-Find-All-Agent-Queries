@@ -4,7 +4,7 @@ Run through build_index.py, which saves the result as chunks.jsonl.
 """
 import json
 
-ALL_SECTIONS = ["item_1a", "item_7"]
+ALL_SECTIONS = ["item_1a", "item_7", "abstract"]  # abstract: PubMed; absent sections yield no chunks
 
 
 def chunk_text(text, chunk_words, overlap):

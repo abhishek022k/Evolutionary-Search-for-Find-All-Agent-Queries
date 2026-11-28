@@ -1,0 +1,8 @@
+[
+  {"query_id": "q1", "branch": "bm25", "query": "antibacterial activity of compounds against bacterial strains"},
+  {"query_id": "q2", "branch": "bm25", "query": "antibiotic treatment of bacterial infection"},
+  {"query_id": "q3", "branch": "embedding", "query": "substances that inhibit the growth or reproduction of bacteria"},
+  {"query_id": "q4", "branch": "embedding", "query": "we evaluated the antimicrobial activity of the synthesized compounds"},
+  {"query_id": "q5", "branch": "exact", "query": "antibacterial"},
+  {"query_id": "q6", "branch": "exact", "query": "antibiotics"}
+]

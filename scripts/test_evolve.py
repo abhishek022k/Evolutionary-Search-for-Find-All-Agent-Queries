@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
-from breeder import BRANCHES, StubBreeder, _clean, build_prompt  # noqa: E402
+from breeder import BRANCHES, SEC, StubBreeder, _clean, build_prompt, system_prompt  # noqa: E402
 from evolve import EvolutionRun, Query, best_chunk_per_filing  # noqa: E402
 from ledger import Ledger  # noqa: E402
 
@@ -196,6 +196,13 @@ def main():
     prompt = build_prompt(context, 3)
     ok &= check("prompt carries grep coaching", "SHORT IDIOMATIC" in prompt)
     ok &= check("prompt names the count", "exactly 3" in prompt)
+    ok &= check("default wording is SEC", "US SEC 10-K filings" in system_prompt()
+                and "EXCERPTS FROM FILINGS" in prompt)
+    pubmed = json.load(open("collections/pubmed/config.json"))["corpus"]
+    words = {**SEC, **pubmed}
+    other = system_prompt(words) + build_prompt(context, 3, words)
+    ok &= check("corpus override leaves no SEC wording",
+                not any(w in other.lower() for w in ("filing", "10-k", "compan", "stay-at-home")))
 
     # 9. an exhausted query must not keep its elite slot forever
     print("elite selection")
