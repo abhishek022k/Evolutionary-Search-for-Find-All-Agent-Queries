@@ -306,7 +306,32 @@ def main():
     ok &= check("no baseline logs leaves the section out", out == [])
     shutil.rmtree(runs_dir, ignore_errors=True)
 
-    for path in (tmp, tmp2, tmp3):
+    # metadata amplify: a term shared by relevant filings beats one on everything
+    print("metadata amplify")
+    engine, labels, cfg, gen0 = make_setup()
+    meta = {f: {"common"} | ({"marker"} if labels[f] else set())
+            for f in engine.filing_ids}
+    tmp4 = fresh_dir()
+    run = EvolutionRun(engine, labels, engine.filing_ids, cfg, StubBreeder(seed=1),
+                       tmp4, 120, "q", seed=7, verbose=False, metadata=meta)
+    found = [f for f in engine.filing_ids if labels[f]][:5]
+    terms, hits = run.metadata_hits(found)
+    ok &= check("lift picks the marker, not the term every filing has",
+                [t["term"] for t in terms] == ["marker"], str(terms))
+    ok &= check("metadata hits are exactly the marked filings, with real chunk ids",
+                {h[1] for h in hits} == {f for f in engine.filing_ids if labels[f]}
+                and all(h[0] in engine.chunks_of(h[1]) for h in hits))
+    ok &= check("fewer than two tagged finds gives nothing", run.metadata_hits(found[:1]) == ([], []))
+    try:
+        run.run(gen0)
+    finally:
+        run.finish()
+    amps = [json.loads(line) for line in open(os.path.join(tmp4, "queries.jsonl"))
+            if '"amplify"' in line]
+    ok &= check("a run logs the metadata terms amplify used",
+                any(a.get("metadata_terms") for a in amps))
+
+    for path in (tmp, tmp2, tmp3, tmp4):
         shutil.rmtree(path, ignore_errors=True)
     print("\nALL PASS" if ok else "\nFAILURES ABOVE")
     return 0 if ok else 1

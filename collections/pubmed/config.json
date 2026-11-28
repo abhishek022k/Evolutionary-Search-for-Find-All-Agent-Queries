@@ -20,6 +20,9 @@
   "elites_per_branch": 1,
   "breeder_model": "claude-haiku-5-5",
   "max_generations": 40,
+  "metadata_amplify": false,
+  "metadata_path": "collections/pubmed/data/mesh.jsonl",
+  "metadata_hidden_path": "collections/pubmed/data/mesh_hidden.json",
   "corpus": {
     "corpus": "PubMed/MEDLINE biomedical abstracts",
     "doc": "abstract",

@@ -82,6 +82,8 @@ def main():
     p.add_argument("--elite-mode", choices=["per_branch", "global"],
                    help="Ablation: per-branch elites (default) or one global pool.")
     p.add_argument("--elites-per-branch", type=int, help="Override elites_per_branch.")
+    p.add_argument("--metadata-amplify", action="store_true",
+                   help="Component: amplify also from metadata (PubMed MeSH), key hidden.")
     p.add_argument("--run-id")
     args = p.parse_args()
 
@@ -102,6 +104,8 @@ def main():
         v = getattr(args, flag)
         if v is not None:
             cfg[key] = v
+    if args.metadata_amplify:
+        cfg["metadata_amplify"] = True
     labels_path = args.labels or cfg["labels_path"]
     question = args.question or cfg["question_id"]
     if not labels_path or not question:
@@ -120,6 +124,15 @@ def main():
         filing_ids = [fid for fid in filing_ids if fid in subset]
 
     labels = load_labels(labels_path, question)
+    metadata = None
+    if cfg.get("metadata_amplify"):
+        # The question's own key descriptors are removed, so amplify cannot find the
+        # answer by copying the key. They are used only for that removal.
+        hidden = set(json.load(open(cfg["metadata_hidden_path"]))[question])
+        metadata = {}
+        for line in open(cfg["metadata_path"]):
+            row = json.loads(line)
+            metadata[row["filing_id"]] = set(row["terms"]) - hidden
     gen0 = json.load(open(args.gen0))
     budget = args.budget if args.budget is not None else cfg["judgment_budget"]
     seed = args.seed if args.seed is not None else cfg.get("seed", 0)
@@ -151,7 +164,7 @@ def main():
           f"budget {budget}, population {len(gen0)}, breeder {breeder.name}")
 
     run = EvolutionRun(engine, labels, filing_ids, cfg, breeder, log_dir, budget,
-                       question_text(question, cfg), seed=seed)
+                       question_text(question, cfg), seed=seed, metadata=metadata)
     try:
         run.run(gen0, max_generations=args.max_generations)
     finally:

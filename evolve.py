@@ -99,8 +99,16 @@ def best_chunk_per_filing(hits):
 
 class EvolutionRun:
     def __init__(self, engine, labels, filing_ids, cfg, breeder, log_dir, budget,
-                 question_text, seed=0, verbose=True):
+                 question_text, seed=0, verbose=True, metadata=None):
         self.engine = engine
+        # {filing_id: set of metadata terms}, e.g. MeSH descriptors with the question's
+        # own key descriptors already removed. None turns metadata amplify off.
+        self.metadata = metadata
+        if metadata:
+            self._meta_docs = {}
+            for filing_id, terms in metadata.items():
+                for term in terms:
+                    self._meta_docs.setdefault(term, []).append(filing_id)
         self.cfg = cfg
         self.breeder = breeder
         self.question = question_text
@@ -269,6 +277,33 @@ class EvolutionRun:
             out.append(("exact", phrase))
         return out
 
+    def metadata_hits(self, found_ids, max_terms=5):
+        """Metadata terms over-represented among confirmed finds -> (terms, ranked hits).
+
+        Same lift and floor as word_queries. A filing scores the summed log-lift of the
+        chosen terms it carries, so one carrying several outranks one carrying one.
+        """
+        tagged = [self.metadata[f] for f in found_ids if self.metadata.get(f)]
+        if len(tagged) < 2:
+            return [], []
+        fg = Counter(t for terms in tagged for t in terms)
+        floor = 3 if len(tagged) >= 10 else 2
+        scored = {t: lift(c, len(tagged), len(self._meta_docs[t]), len(self.metadata))
+                  for t, c in fg.items() if c >= floor}
+        terms = [t for t, s in sorted(scored.items(), key=lambda kv: (-kv[1], kv[0]))
+                 if s > 1][:max_terms]
+        score = Counter()
+        for t in terms:
+            for filing_id in self._meta_docs[t]:
+                score[filing_id] += math.log(scored[t])
+        ranked = sorted(score, key=lambda f: (-score[f], f))
+        hits = []
+        for filing_id in ranked:
+            chunks = self.engine.chunks_of(filing_id)
+            if chunks:
+                hits.append((chunks[0], filing_id, len(hits) + 1))
+        return [{"term": t, "lift": round(scored[t], 2)} for t in terms], hits
+
     @staticmethod
     def new_amplify_result(generation, n_finds):
         return {"query_id": f"amp-g{generation}", "branch": "amplify",
@@ -276,7 +311,7 @@ class EvolutionRun:
                 "origin": "amplify", "parents": [], "judgments_spent": 0,
                 "new_found": 0, "found_ids": [], "hits": 0, "filings_reached": 0,
                 "examined": 0, "rediscovered": 0,
-                "by_vector_seeds": 0, "word_queries": []}
+                "by_vector_seeds": 0, "word_queries": [], "metadata_terms": []}
 
     def amplify(self, found_ids, generation, result):
         """Seed more search from confirmed finds. Capped, never joins the population.
@@ -320,6 +355,16 @@ class EvolutionRun:
             result["hits"] += len(hits)
             self._observe(hits, f"{result['query_id']}-{branch}", generation)
             absorb(hits)
+
+        # (c) more like this, by metadata: terms the finds share more than chance
+        if self.metadata:
+            terms, hits = self.metadata_hits(found_ids)
+            hits = hits[:amp_k]
+            result["metadata_terms"] = terms
+            if hits:
+                result["hits"] += len(hits)
+                self._observe(hits, f"{result['query_id']}-meta", generation)
+                absorb(hits)
 
         result["filings_reached"] = len(merged)
         order = [f for f, _ in sorted(merged.items(), key=lambda kv: (kv[1], kv[0]))]

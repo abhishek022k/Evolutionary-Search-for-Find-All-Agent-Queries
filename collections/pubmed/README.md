@@ -45,3 +45,10 @@ unchanged with `--config collections/pubmed/config.json`:
 bm25 queries, its first two embedding queries (the third dropped by rule, not by result),
 its exact phrase, and a second exact phrase written from the scope note alone. The
 breeder's question definitions and corpus wording live in `config.json`.
+
+**Metadata amplify** (`--metadata-amplify`, off by default): amplify also reads the MeSH
+descriptors of confirmed finds, picks the five with the highest lift, and ranks
+abstracts carrying them. The question's own key descriptors (`mesh_hidden.json`) are
+removed first, so it cannot find the answer by copying the key. It shares amplify's
+25-judgment cap, so on/off compare at equal budget. Caveat for the report: the indexer
+assigned co-descriptors in the same sitting as the key, which flatters it.
