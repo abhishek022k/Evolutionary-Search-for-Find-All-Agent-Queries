@@ -1,18 +1,15 @@
 {
   "_comment": "TRQA-ecommerce. Data lives outside the repo and is never committed; set trqa_dir to your local copy or export TRQA_DIR. See collections/trqa/README.md.",
-
   "trqa_dir": "/home/abhis/NextGen/trqa_work",
   "trqa_hnsw": "hnsw_m32.faiss",
   "trqa_lucene": "idx/indices/ecommerce/bm25",
   "trqa_corpus": "corpus_ecommerce_rewritten.jsonl",
   "trqa_vecs": "vecs.f16",
-
   "embedding_model": "BAAI/bge-small-en-v1.5",
   "embedding_dim": 384,
   "index_type": "hnsw",
   "ef_search": 2500,
   "search_k": 2000,
-
   "judgment_budget": 1000,
   "judge_depth": 25,
   "amplify_cap": 25,
@@ -22,7 +19,6 @@
   "seed": 0,
   "breeder_model": "claude-sonnet-5-5",
   "metadata_amplify": false,
-
   "corpus": {
     "corpus": "e-commerce product passages (descriptions and reviews)",
     "doc": "product passage",
@@ -30,5 +26,6 @@
     "authors": "sellers and reviewers",
     "chunk": "a ~100-word passage",
     "exact_examples": "\"machine washable\", \"stainless steel\",\n           \"water resistant\", \"noise cancelling\""
-  }
+  },
+  "entity_aggregation": "rrf"
 }

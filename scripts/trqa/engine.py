@@ -32,11 +32,13 @@ Three things worth knowing before changing this file.
 3. **Query encoding must match how the corpus was embedded** -- BAAI/bge-small-en-v1.5
    with the "Represent this sentence..." prefix, which is what embedders.py does.
 """
+import collections
 import json
 import os
 
 import numpy as np
 
+RRF_K = 60
 BRANCHES = ("bm25", "embedding", "exact")
 
 
@@ -123,8 +125,9 @@ class TrqaEngine:
             return []
         rows = np.asarray(rows, dtype="int64")
         j = np.searchsorted(self._ent_start, rows, side="right") - 1
-        return [(d.decode(), e.decode(), rank) for rank, (d, e)
-                in enumerate(zip(self._docids[rows], self._ent_names[j]), start=1)]
+        return self._aggregate([(d.decode(), e.decode(), rank) for rank, (d, e)
+                                in enumerate(zip(self._docids[rows],
+                                                 self._ent_names[j]), start=1)])
 
     # -- the SearchEngine surface -------------------------------------------
 
@@ -137,6 +140,45 @@ class TrqaEngine:
         if branch == "embedding":
             return self.search_by_vector(self.embedder.encode_queries([query])[0], k)
         raise ValueError(f"unknown branch {branch!r}; use one of {BRANCHES}")
+
+    def _aggregate(self, hits):
+        """Rank entities by evidence summed over their passages, not by their best one.
+
+        A TRQA entity has 6.89 passages on average (median 7, max 10, none with
+        one). Ordering entities by first occurrence gives an entity with a single
+        strong passage the same rank as one whose seven passages all match, which
+        on a find-all product task is most of the signal. Measured over the 20
+        bake-off queries at a budget of 1,000 entities:
+
+            bm25   82.27 -> 86.24      dense  77.66 -> 78.07      RRF 86.48 -> 87.76
+
+        Lexical scores accumulate across an entity's passages; dense cosines are
+        already saturated, which is why bm25 gains ten times what dense does.
+
+        Two constraints this has to respect:
+
+        * `ledger.first_rank_per_filing()` decides judging order from `rank` alone,
+          so the new order has to be expressed in the rank, not merely in list
+          order. Every passage of an entity carries that entity's rank, which also
+          makes the `best_rank` recorded in judgments.jsonl an ENTITY rank rather
+          than a passage rank. Runs before 2026-11-29 logged the latter.
+        * Rank sums are NOT length-normalised. That is safe here only because the
+          passage count per entity is tight (6.89 +/- a few). SEC averages 90
+          chunks per filing with a 2-394 spread, where an unnormalised sum would
+          rank long filings first regardless of relevance. Do not copy this to
+          that collection without normalising.
+        """
+        if not hits or self.cfg.get("entity_aggregation", "first") != "rrf":
+            return hits
+        score = collections.defaultdict(float)
+        group = collections.defaultdict(list)
+        for chunk_id, ent, rank in hits:
+            score[ent] += 1.0 / (RRF_K + rank)
+            group[ent].append(chunk_id)
+        out = []
+        for position, ent in enumerate(sorted(score, key=lambda e: -score[e]), start=1):
+            out.extend((chunk_id, ent, position) for chunk_id in group[ent])
+        return out
 
     def _lucene(self, query, k, phrase):
         searcher = self.searcher
@@ -156,8 +198,8 @@ class TrqaEngine:
         # repro_bm25.py reproduced the published 72.05 with it -- so derive the entity
         # from the id instead of paying a row lookup per hit. test_engine.py asserts
         # the two agree on every hit of every branch.
-        return [(h.docid, h.docid.rsplit("-", 1)[0], rank)
-                for rank, h in enumerate(hits, start=1)]
+        return self._aggregate([(h.docid, h.docid.rsplit("-", 1)[0], rank)
+                                for rank, h in enumerate(hits, start=1)])
 
     def search_by_vector(self, vector, k=None):
         import faiss

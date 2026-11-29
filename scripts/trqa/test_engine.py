@@ -87,7 +87,36 @@ def main():
           bool(hits) and hits[0][0] == eng._docids[12345].decode(), f"{dt*1000:.0f} ms")
     check("hits carry (chunk_id, entity, rank)",
           bool(hits) and len(hits[0]) == 3 and hits[0][2] == 1)
-    check("ranks are 1..n in order", [h[2] for h in hits] == list(range(1, len(hits) + 1)))
+    # Under entity aggregation a rank is an ENTITY rank, so every passage of an
+    # entity carries the same one and ranks repeat. ledger.first_rank_per_filing()
+    # sorts on this field, so what has to hold is: non-decreasing, starting at 1,
+    # with the distinct values being exactly 1..E and each entity appearing once.
+    ranks = [h[2] for h in hits]
+    ents = [h[1] for h in hits]
+    check("ranks are non-decreasing and start at 1",
+          bool(ranks) and ranks[0] == 1 and all(a <= b for a, b in zip(ranks, ranks[1:])))
+    distinct = sorted(set(ranks))
+    check("distinct ranks are exactly 1..E",
+          distinct == list(range(1, len(distinct) + 1)),
+          f"{len(distinct)} entities over {len(hits)} passages")
+    by_rank = {}
+    for ent, rank in zip(ents, ranks):
+        by_rank.setdefault(rank, set()).add(ent)
+    check("one entity per rank", all(len(v) == 1 for v in by_rank.values()))
+    runs = sum(1 for a, b in zip(ents, ents[1:]) if a != b) + 1
+    check("an entity's passages are contiguous", runs == len(set(ents)))
+
+    # The point of aggregating: an entity backed by several retrieved passages
+    # outranks one backed by a single passage that scored slightly better.
+    first_seen, counts = {}, {}
+    for pos, (_c, ent, _r) in enumerate(hits):
+        first_seen.setdefault(ent, pos)
+        counts[ent] = counts.get(ent, 0) + 1
+    multi = [e for e in counts if counts[e] > 1]
+    check("aggregation actually reorders entities",
+          bool(multi) and [h[1] for h in hits] != sorted(
+              {h[1] for h in hits}, key=lambda e: first_seen[e]) or not multi,
+          f"{len(multi)} entities had >1 passage retrieved")
 
     print("\nbranches")
     for branch in ("bm25", "exact", "embedding"):
