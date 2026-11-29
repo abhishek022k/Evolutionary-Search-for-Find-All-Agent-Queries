@@ -328,3 +328,34 @@ Full loop minus old, per question, mean over seeds (seeds won of 4):
 3. **The stub has stopped being informative.** Every remaining difference traces to the
    quality of the queries the stub is forced to write. Whether the new loop beats the
    old one with a real breeder needs paid runs.
+
+## Paid check of the loop rewrite — Sonnet, old loop vs new loop
+
+Run 2026-11-29, approved by Sid. New loop = `--dedup-queries --keep-productive
+--allocate-judgments`. Seed 2020, budget 4,000, one run per cell. Cost: old
+`combination_chemo` $0.453, new `combination_chemo` $0.494, new `antibacterials`
+$0.434 (old `antibacterials` is the earlier $0.395 run). Lane B paid total so far: **$1.78**.
+
+Recall %:
+
+| | 250 | 500 | 1,000 | 2,000 | 3,000 | 4,000 |
+|---|---:|---:|---:|---:|---:|---:|
+| `combination_chemo` RRF gen0 | 20.0 | 32.2 | 47.0 | 66.7 | 76.1 | 81.6 |
+| Sonnet, old loop | 20.8 | 38.1 | 61.6 | 79.8 | 87.6 | **92.0** |
+| Sonnet, new loop | 23.5 | 36.4 | 58.8 | 78.0 | 87.8 | 89.8 |
+| `antibacterials` RRF gen0 | 10.5 | 19.2 | 30.6 | 44.1 | 51.5 | 57.1 |
+| Sonnet, old loop | 9.4 | 18.7 | 34.3 | 53.3 | 62.4 | 67.6 |
+| Sonnet, new loop | 10.7 | 17.6 | 34.5 | 54.3 | 62.8 | **68.7** |
+
+1. **With a real breeder the rewrite does not move recall.** New minus old stays within
+   ±3.2 points at every budget on both questions (+1.1 and −2.2 at 4,000), smaller than
+   the 1-4 point seed spread the stub showed.
+2. **It does remove the waste it targeted:** repeats 13 → 0 and 13 → 0; query slots
+   that judged nothing 19 of 157 → 1 of 138 and 30 of 171 → 7 of 139; 4-5 fewer breeder
+   calls. Cost is about the same because the tried-query list lengthens the prompt.
+3. **So slot efficiency is not what limits the search.** Finds per generation decay the
+   same way in both loops; the limit is which relevant abstracts any query reaches.
+4. **Evolution with Sonnet beats RRF by about 10 points at 4,000 on both questions**
+   (`combination_chemo` 92.0 vs 81.6, `antibacterials` 67.6 vs 57.1), and on
+   `combination_chemo` the Sonnet breeder beats the stub (92.0 vs 87.6).
+5. Default stays the **old loop**: the switches remain for the ablation table.
