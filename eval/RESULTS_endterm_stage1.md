@@ -478,3 +478,35 @@ Recall %, mean of 3 seeds (papers found at 4,000, min-max over seeds):
    only the last generation. Our `dedup_queries` added the tried list (without yields)
    and did not move Sonnet recall on two questions, so depth per fresh query is the
    stronger candidate. Untested.
+
+## Is it depth per fresh query? No — deeper is worse (Haiku, paid)
+
+Run 2026-11-29. Arm: `--elites-per-branch 0 --population-size 3 --bred-depth 50` —
+3 fresh queries a generation, each judged 50 deep, gen0 unchanged. That matches Arnav's
+3-per-call rewriter on everything but the prompt. Haiku 5.5, seeds 1-3, budget 4,000,
+run ids `pubmed_d50_haiku_<q>_s<seed>`. 12 runs, **$0.279**, 30.8 calls per run.
+
+Mean recall % over the 4 questions (3 seeds):
+
+| arm | 500 | 1,000 | 2,000 | 3,000 | 4,000 |
+|---|---:|---:|---:|---:|---:|
+| evolution (Arnav) | 32.3 | 49.6 | 69.6 | 79.2 | 84.1 |
+| rewriter 3/call (Arnav) | 33.0 | 49.7 | 72.2 | 81.0 | **86.2** |
+| no survivors, 6 × 25 | 30.8 | 50.3 | 68.3 | 78.2 | 84.2 |
+| no survivors, 3 × 50 | 31.0 | 48.9 | 67.2 | 76.2 | **81.5** |
+
+At 4,000 per question (found, min-max over seeds): water 551-560 (evolution 561-575),
+susceptibility 499-508 (500-507), **antibacterials 1,119-1,176 (1,277-1,287)**,
+combination 384-390 (381-401).
+
+1. **Depth is not the rewriter's advantage.** Judging fresh queries 50 deep instead of 25
+   costs 2.7 points on the mean and 7 on `antibacterials`, where the seed ranges are far
+   apart.
+2. **The branch mix barely moves:** bred judgments go bm25 39-40%, embedding 37-39%,
+   amplify 18-19%, **exact 3-4%**, in both no-survivor arms. Exact is the best-yielding
+   branch (32-39 finds per 100 against 13-15 for bm25 and embedding) and gets the least.
+3. **What is left is the prompt.** The rewriter shows every query it has run *with its
+   yield* and lets the writer pick the branch; Arnav reports its 1-per-call version puts
+   37-52% of `antibacterials` judgments on exact. Evolution's breeder sees only the last
+   generation and is told to spread across branches. Best remaining hypothesis: the
+   breeder under-uses exact because it cannot see that exact pays. Untested.
