@@ -110,6 +110,21 @@ def main():
     sample = eng.get_text(fwd[0][0]).lower()
     check("top exact hit really contains the phrase", "stainless steel" in sample)
 
+    print("\nhostile queries (the breeder writes free text into a Lucene index)")
+    hostile = ["water AND resistant", "water OR NOT steel", "price:100", "steel^2 water",
+               "wireless~2", "(stainless steel)", "steel]", "C++ adapter",
+               '"unclosed quote', "back\\slash", "caf\u00e9 na\u00efve \u00e9t\u00e9",
+               "!!!", "a" * 300]
+    for branch in ("bm25", "exact"):
+        bad = []
+        for q in hostile:
+            try:
+                eng.search(branch, q, k=10)
+            except Exception as exc:
+                bad.append(f"{q[:20]!r}:{type(exc).__name__}")
+        check(f"{branch} survives Lucene-reserved syntax", not bad,
+              f"{len(hostile)} queries" if not bad else "; ".join(bad[:3]))
+
     print("\nempty and degenerate queries")
     check("empty bm25 query returns []", eng.search("bm25", "   ", k=10) == [])
     check("empty exact query returns []", eng.search("exact", "   ", k=10) == [])

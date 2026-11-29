@@ -26,6 +26,7 @@ recorded as such in LANE_C.md and must be stated in the report.
 import argparse
 import json
 import os
+import random
 import sys
 import time
 
@@ -74,10 +75,30 @@ def breeder_gen0(breeder, question):
             for i, q in enumerate(queries)]
 
 
+def load_or_make_gen0(args, breeder, qid, question):
+    """gen0 for one query, reused across arms when --gen0-dir is given.
+
+    Both arms of an ablation have to open from the same queries. If each arm let its
+    own breeder write gen0, a breeder-model comparison would measure gen0 quality and
+    breeding quality together, and the pairing that makes a 10-query sign test valid
+    would be gone.
+    """
+    cached = os.path.join(args.gen0_dir, f"{qid}.json") if args.gen0_dir else None
+    if cached and os.path.exists(cached):
+        return json.load(open(cached))
+    gen0 = stub_gen0(question) if args.stub else breeder_gen0(breeder, question)
+    if cached:
+        json.dump(gen0, open(cached, "w"), indent=2)
+    return gen0
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--config", default=os.path.join(ROOT, "collections/trqa/config.json"))
-    p.add_argument("--queries", type=int, default=10, help="How many TRQA queries to run.")
+    p.add_argument("--queries", type=int, default=10,
+                   help="How many TRQA queries to sample (random, see --sample-seed).")
+    p.add_argument("--sample-seed", type=int, default=0,
+                   help="Seed for the query sample. Same seed = same queries.")
     p.add_argument("--query-ids", help="Comma-separated TRQA query ids; overrides --queries.")
     p.add_argument("--subset", help="File with one TRQA query id per line (the frozen set).")
     p.add_argument("--budget", type=int)
@@ -87,6 +108,12 @@ def main():
     p.add_argument("--fitness-mode", choices=["novelty", "raw"])
     p.add_argument("--elite-mode", choices=["per_branch", "global"])
     p.add_argument("--stub", action="store_true", help="Deterministic breeder, no API calls.")
+    p.add_argument("--gen0-dir",
+                   help="Reuse/persist gen0 per query id here. Both arms of an "
+                        "ablation must share one, or they start from different "
+                        "openers and the comparison is confounded.")
+    p.add_argument("--resume", action="store_true",
+                   help="Skip campaigns that already wrote a result. For paid runs.")
     p.add_argument("--run-id")
     args = p.parse_args()
 
@@ -117,14 +144,20 @@ def main():
     elif args.subset:
         qids = [q.strip() for q in open(args.subset) if q.strip()]
     else:
-        qids = sorted(key)[:args.queries]
+        # Random, NOT sorted(key)[:n]. Query ids carry the product category, so the
+        # alphabetical prefix is one category: sorted(key)[:10] is 9/10 SUNG and
+        # sorted(key)[:100] covers 9 of 63 categories. Sampling alphabetically would
+        # have measured one category and called it TRQA.
+        qids = sorted(random.Random(args.sample_seed).sample(sorted(key), args.queries))
     unknown = [q for q in qids if q not in key]
     if unknown:
         raise SystemExit(f"{len(unknown)} query ids are not in the answer key: {unknown[:3]}")
 
     run_id = args.run_id or f"trqa_{time.strftime('%Y%m%d_%H%M%S')}"
     out_root = os.path.join(ROOT, "eval", "runs", run_id)
-    os.makedirs(out_root)
+    os.makedirs(out_root, exist_ok=args.resume)
+    if args.gen0_dir:
+        os.makedirs(args.gen0_dir, exist_ok=True)
 
     t0 = time.time()
     engine = TrqaEngine(cfg)
@@ -138,9 +171,14 @@ def main():
     rows = []
     for n, qid in enumerate(qids, 1):
         question, relevant = questions[qid], key[qid]
-        labels = {e: (e in relevant) for e in entities}
-        gen0 = stub_gen0(question) if args.stub else breeder_gen0(breeder, question)
         log_dir = os.path.join(out_root, qid)
+        done = os.path.join(log_dir, "result.json")
+        if args.resume and os.path.exists(done):
+            rows.append(json.load(open(done)))
+            print(f"  [{n}/{len(qids)}] {qid}  (resumed)", flush=True)
+            continue
+        labels = {e: (e in relevant) for e in entities}
+        gen0 = load_or_make_gen0(args, breeder, qid, question)
         os.makedirs(log_dir, exist_ok=True)
         json.dump(gen0, open(os.path.join(log_dir, "gen0.json"), "w"), indent=2)
 
@@ -156,6 +194,7 @@ def main():
                "recall": found / len(relevant) if relevant else 0.0,
                "judgments": run.judge.used, "generations": len(run.generations),
                "seconds": round(time.time() - t, 1)}
+        json.dump(row, open(done, "w"), indent=2)
         rows.append(row)
         print(f"  [{n}/{len(qids)}] {qid}  {found}/{len(relevant)} "
               f"recall {row['recall']:.3f}  {row['judgments']} judged  "

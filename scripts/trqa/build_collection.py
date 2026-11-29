@@ -51,6 +51,11 @@ def main():
     n = len(ids)
     print(f"{n:,} passages", flush=True)
 
+    # Fixed-width bytes truncate SILENTLY, and a truncated id would map to the wrong
+    # row forever. Check rather than trust the widths measured on this corpus.
+    widest = max(len(i) for i in ids)
+    if widest > 28:
+        sys.exit(f"passage ids are up to {widest} bytes; widen docids past S28")
     docids = np.array(ids, dtype="S28")
 
     ent_names, ent_start = [], []
@@ -61,6 +66,9 @@ def main():
             ent_names.append(ent)
             ent_start.append(row)
             prev = ent
+    widest_ent = max(len(e) for e in ent_names)
+    if widest_ent > 24:
+        sys.exit(f"entity ids are up to {widest_ent} bytes; widen ent_names past S24")
     ent_names = np.array(ent_names, dtype="S24")
     ent_start = np.array(ent_start, dtype="int64")
     print(f"{len(ent_names):,} entities  [{time.time()-t0:.0f}s]", flush=True)
