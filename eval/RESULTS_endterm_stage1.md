@@ -281,3 +281,50 @@ Per question at 4,000: water 86.8 → 87.4, susceptibility 77.9 → 83.1, antiba
    breeder gains; for Sonnet the gain would be the ~12% of slots that sat empty.
 3. **What it buys us:** free stub comparisons are now valid to 4,000, and the next step
    (spending judgments where they work) is compared against `stub + dedup`.
+
+## Step 2 of the loop rewrite — spend judgments where they work (free, stub)
+
+Run 2026-11-29. Two switches, both default **off** (off still reproduces the old run
+judgment-for-judgment):
+
+- `keep_productive` / `--keep-productive`: besides the best query per branch, keep
+  every query whose last-generation yield beats what new queries got on their first
+  run (pooled over the last 3 generations). Motivation: on the Sonnet run 11 of 74
+  dropped queries were still at 50+ per 100 while new ones averaged 29.6.
+- `allocate_judgments` / `--allocate-judgments`: within a generation each query first
+  judges `judge_depth // 5` (5), then the rest of the same allowance (population ×
+  `judge_depth`) goes 5 at a time by Thompson sampling, Beta(1 + finds, 1 + misses).
+
+**4 seeds (2020, 1, 2, 3) × 4 questions, budget 4,000, mean recall %** (seed min-max
+in brackets for the full loop):
+
+| arm | 500 | 1,000 | 2,000 | 2,500 | 3,000 | 4,000 |
+|---|---:|---:|---:|---:|---:|---:|
+| RRF gen0 | 31.4 | 45.8 | 60.7 | 65.1 | 68.3 | 72.9 |
+| old loop | 30.6 | 49.3 | 68.2 | 72.2 | 76.0 | 79.5 |
+| + dedup + keep | 31.1 | 46.7 | 66.5 | 71.4 | 75.7 | 80.7 |
+| + allocate only | 33.8 | 51.3 | 68.0 | 72.5 | 75.0 | 77.8 |
+| **+ dedup + keep + allocate** | **33.7** | **51.5** | **68.3** | **72.5** | **75.9** | **80.2** |
+| (range) | 33.3-33.9 | 51.3-51.6 | 67.4-69.2 | 70.7-74.8 | 73.6-78.3 | 78.4-82.3 |
+
+Full loop minus old, per question, mean over seeds (seeds won of 4):
+
+| question | 500 | 1,000 | 2,000 | 3,000 | 4,000 |
+|---|---:|---:|---:|---:|---:|
+| water_pollutants | +1.5 (4) | +1.1 (4) | +1.4 (3) | +1.3 (2) | +2.0 (3) |
+| susceptibility_testing | +7.2 (4) | +8.7 (4) | +4.5 (4) | +4.7 (4) | +3.6 (3) |
+| antibacterials | +0.8 (4) | +1.4 (4) | −0.9 (2) | −0.6 (2) | +3.3 (4) |
+| combination_chemo | +2.6 (4) | −2.8 (0) | −4.8 (0) | −5.5 (0) | −6.3 (0) |
+
+1. **Allocation is the part that helps early**: +3.1 at 500 and +2.2 at 1,000 on the
+   mean, every seed. From 2,000 on the full loop is level with the old one (−0.1 to
+   +0.7) and no run stalls (old: 8 of 16 stalled).
+2. **3 of 4 questions gain; `combination_chemo` loses on every seed.** Gens 0-12 there:
+   the old loop's copies kept deepening `[embedding] combination chemotherapy` (325
+   judgments at 21 per 100); the new loop's forced-new stub queries — e.g.
+   `chemotherapy dfcp combination` (11 per 100), exact bigrams lifted from excerpts
+   (9 finds in 215) — draw the probes and keep slots. That is the stub's mutation
+   operator, not something a real breeder writes.
+3. **The stub has stopped being informative.** Every remaining difference traces to the
+   quality of the queries the stub is forced to write. Whether the new loop beats the
+   old one with a real breeder needs paid runs.

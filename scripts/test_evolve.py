@@ -368,7 +368,48 @@ def main():
                 all(len(ids) == 1 for ids in born.values()),
                 str([k for k, v in born.items() if len(v) > 1]))
 
-    for path in (tmp, tmp2, tmp3, tmp4, tmp5):
+    # keep_productive: a query out-finding new ones survives even if not its branch's best
+    print("keep productive")
+    tmp6 = fresh_dir()
+    engine, labels, cfg, gen0 = make_setup()
+    cfg["keep_productive"] = True
+    run = EvolutionRun(engine, labels, engine.filing_ids, cfg, StubBreeder(seed=1),
+                       tmp6, 300, "test question", seed=7, verbose=False)
+    pop = [Query(q["query_id"], "bm25", q["query"], 0, "gen0") for q in gen0[:4]]
+    pop[3].branch = "exact"
+    yields = [9, 8, 2, 1]   # bar = 20/40; the 8 is not its branch's best but beats the bar
+    res = {q.query_id: {"generation": 0, "new_found": y, "judgments_spent": 10}
+           for q, y in zip(pop, yields)}
+    elites, dropped = run.select_elites(pop, res)
+    ok &= check("a non-best query above the new-query bar survives; below it is dropped",
+                {q.query_id for q in elites} == {pop[0].query_id, pop[1].query_id, pop[3].query_id}
+                and [q.query_id for q in dropped] == [pop[2].query_id],
+                f"kept {[q.query_id for q in elites]}")
+    run.finish()
+
+    # allocate_judgments: same allowance, more of it on the query that is finding
+    print("allocate judgments")
+    tmp7 = fresh_dir()
+    engine, labels, cfg, gen0 = make_setup(depth=10)
+    cfg["allocate_judgments"] = True
+    good, bad = engine.filing_ids[:60], engine.filing_ids[60:]
+    run = EvolutionRun(engine, {f: f in good for f in engine.filing_ids}, engine.filing_ids,
+                       cfg, StubBreeder(seed=1), tmp7, 1000, "test question", seed=7,
+                       verbose=False)
+    hit = lambda ids: [(engine.chunks_of(f)[0], f, i) for i, f in enumerate(ids, 1)]
+    res = {"a": {"judgments_spent": 0, "new_found": 0, "found_ids": []},
+           "b": {"judgments_spent": 0, "new_found": 0, "found_ids": []}}
+    qa, qb = Query("a", "bm25", "x", 0, "gen0"), Query("b", "bm25", "y", 0, "gen0")
+    for q, ids in ((qa, good), (qb, bad)):
+        run._judge_all(run.ledger.top_unjudged(hit(ids), 2), q.query_id, 0, "search", res[q.query_id])
+    run._allocate([(qa, hit(good), res["a"]), (qb, hit(bad), res["b"])], 20, 2, 0)
+    spent = res["a"]["judgments_spent"] + res["b"]["judgments_spent"]
+    ok &= check("allocation spends exactly the allowance, mostly on the query that finds",
+                spent == 20 and res["a"]["judgments_spent"] > res["b"]["judgments_spent"],
+                f"a={res['a']['judgments_spent']} b={res['b']['judgments_spent']}")
+    run.finish()
+
+    for path in (tmp, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7):
         shutil.rmtree(path, ignore_errors=True)
     print("\nALL PASS" if ok else "\nFAILURES ABOVE")
     return 0 if ok else 1

@@ -86,6 +86,10 @@ def main():
                    help="Component: amplify also from metadata (PubMed MeSH), key hidden.")
     p.add_argument("--dedup-queries", action="store_true",
                    help="Component: never run a query twice, never seat one with nothing new.")
+    p.add_argument("--keep-productive", action="store_true",
+                   help="Component: keep every query out-finding new ones, not just the best per branch.")
+    p.add_argument("--allocate-judgments", action="store_true",
+                   help="Component: within a generation, judge where queries are finding (Thompson).")
     p.add_argument("--run-id")
     args = p.parse_args()
 
@@ -110,6 +114,10 @@ def main():
         cfg["metadata_amplify"] = True
     if args.dedup_queries:
         cfg["dedup_queries"] = True
+    if args.keep_productive:
+        cfg["keep_productive"] = True
+    if args.allocate_judgments:
+        cfg["allocate_judgments"] = True
     labels_path = args.labels or cfg["labels_path"]
     question = args.question or cfg["question_id"]
     if not labels_path or not question:

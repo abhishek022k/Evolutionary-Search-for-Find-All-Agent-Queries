@@ -133,6 +133,7 @@ class EvolutionRun:
         self.dedup = bool(cfg.get("dedup_queries"))
         self._tried = {}
         self.children_rejected = Counter()
+        self._first_batches = []      # (generation, new_found, spent) of each new query's first run
         self._query_log = open(os.path.join(log_dir, "queries.jsonl"), "x")
         self._generation_log = open(os.path.join(log_dir, "generations.jsonl"), "x")
 
@@ -194,6 +195,11 @@ class EvolutionRun:
         the caller with everything spent up to that point.
         """
         depth = self.cfg["judge_depth"]
+        # allocate_judgments: every query first judges a small batch, then the rest of
+        # the generation's allowance goes where it is working (_allocate).
+        allocate = self.cfg.get("allocate_judgments")
+        batch = max(1, depth // 5) if allocate else depth
+        live = []
         # Rotate the order so no query is systematically penalised for going last:
         # whoever is processed first spends the judgment on a shared filing.
         shift = generation % max(len(population), 1)
@@ -215,9 +221,31 @@ class EvolutionRun:
             result["examined"] = len(top_all)
             result["rediscovered"] = sum(
                 1 for f in top_all if self.ledger.state(f) == FOUND)
-            candidates = self.ledger.top_unjudged(hits, depth)
+            candidates = self.ledger.top_unjudged(hits, batch)
             self._judge_all(candidates, query.query_id, generation, "search", result)
+            live.append((query, hits, result))
+        if allocate:
+            self._allocate(live, depth * len(population), batch, generation)
         return results
+
+    def _allocate(self, live, allowance, batch, generation):
+        """Thompson sampling over this generation's queries, `batch` judgments at a
+        time. A query's draw comes from Beta(1 + new finds, 1 + misses) this
+        generation, so one that keeps finding keeps getting judged, while a slow one
+        still gets an occasional look. Stops at the same per-generation allowance the
+        fixed-depth loop spends."""
+        allowance -= sum(r["judgments_spent"] for _q, _h, r in live)
+        while allowance > 0 and live:
+            pick = max(live, key=lambda item: self.rng.betavariate(
+                1 + item[2]["new_found"],
+                1 + item[2]["judgments_spent"] - item[2]["new_found"]))
+            query, hits, result = pick
+            candidates = self.ledger.top_unjudged(hits, min(batch, allowance))
+            if not candidates:
+                live.remove(pick)
+                continue
+            self._judge_all(candidates, query.query_id, generation, "search", result)
+            allowance -= len(candidates)
 
     @staticmethod
     def found_in(results):
@@ -454,9 +482,35 @@ class EvolutionRun:
                 key=lambda q: (-self.fitness(results[q.query_id]),
                                -results[q.query_id]["new_found"], q.query_id))
             elites.extend(ranked[:keep_per_branch])
+        if self.cfg.get("keep_productive"):
+            elites += self._productive(population, results, elites)
         elite_ids = {q.query_id for q in elites}
         dropped = [q for q in population if q.query_id not in elite_ids]
         return elites, dropped
+
+    def _productive(self, population, results, elites):
+        """keep_productive: beyond the best per branch, keep every query still finding
+        more per judgment than new queries did on their first run (pooled over the last
+        3 generations that had any). Dropping a query throws away its next unjudged
+        results: on the Sonnet run 11 of 74 dropped queries were at 50+ per 100 while
+        new ones averaged 29.6."""
+        if not population:
+            return []
+        generation = results[population[0].query_id]["generation"]
+        for q in population:
+            r = results[q.query_id]
+            if q.born == generation and r["judgments_spent"]:
+                self._first_batches.append((generation, r["new_found"], r["judgments_spent"]))
+        if not self._first_batches:
+            return []
+        recent_gens = sorted({b[0] for b in self._first_batches})[-3:]
+        recent = [b for b in self._first_batches if b[0] in recent_gens]
+        bar = sum(b[1] for b in recent) / sum(b[2] for b in recent)
+        kept = {q.query_id for q in elites}
+        extra = [q for q in population if q.query_id not in kept
+                 and results[q.query_id]["judgments_spent"]
+                 and self.fitness(results[q.query_id]) > bar]
+        return sorted(extra, key=lambda q: (-self.fitness(results[q.query_id]), q.query_id))
 
     # -- step 5: breed ------------------------------------------------------
 
