@@ -37,9 +37,9 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, ROOT)
 
 from engine import TrqaEngine                                      # noqa: E402
-from evolve import EvolutionRun                                    # noqa: E402
+from trqa_loop import TrqaEvolutionRun, make_trqa_breeder          # noqa: E402
 from judge import CostTracker                                      # noqa: E402
-from breeder import make_breeder                                   # noqa: E402
+
 from run_evolution import git_commit, load_env                     # noqa: E402
 
 DEFAULT_BRANCH_QUOTA = {"bm25": 2, "embedding": 2, "exact": 2}
@@ -224,7 +224,7 @@ def main():
           f"breeder {'stub' if args.stub else cfg['breeder_model']}", flush=True)
 
     cost = CostTracker()
-    breeder = make_breeder(cfg, cost, stub=args.stub)
+    breeder = make_trqa_breeder(cfg, cost, stub=args.stub)
     quota = branch_quota(cfg)
     print(f"gen0 branch quota {quota}", flush=True)
     rows = []
@@ -242,8 +242,8 @@ def main():
         json.dump(gen0, open(os.path.join(log_dir, "gen0.json"), "w"), indent=2)
 
         t = time.time()
-        run = EvolutionRun(engine, labels, entities, cfg, breeder, log_dir, budget,
-                           question, seed=seed)
+        run = TrqaEvolutionRun(engine, labels, entities, cfg, breeder, log_dir, budget,
+                               question, seed=seed)
         try:
             run.run(gen0, max_generations=args.max_generations or cfg["max_generations"])
         finally:

@@ -1,0 +1,232 @@
+"""TRQA's own prompts and loop behaviour, kept out of the shared files.
+
+Everything here used to live in `breeder.py` and `evolve.py`. It was gated behind
+config flags and verified not to change the SEC prompt, but Lane A and Lane B run
+paid campaigns off those files, and "the gate is probably right" is not a good
+enough guarantee to hand someone mid-ablation. So the TRQA-specific behaviour is
+subclassed here instead, and the only trace left in shared code is one no-op hook,
+`LLMBreeder.prompt_for`.
+
+Three things differ from the shared loop.
+
+1. **The exact branch is described honestly.** The shared guide says exact is
+   COMPLETE with no cutoff. True on SEC, which scans every chunk; false here,
+   where it is a Lucene PhraseQuery cut at k. The four phrases TRQA's config
+   originally offered as examples are 72-97.6% truncated: "water resistant"
+   matches 83,045 passages and we see 2,000.
+
+2. **Generation 0 gets its own prompt.** The shared one asks for queries aimed at
+   what "the queries above would not reach"; at generation 0 there are none, so
+   the model is asked to differ from an empty set.
+
+3. **A query that finds nothing loses its slot.** See `TrqaEvolutionRun`.
+"""
+import collections
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, ROOT)
+
+from breeder import (BRANCH_GUIDE as SHARED_BRANCH_GUIDE, LLMBreeder,
+                     StubBreeder, build_prompt)                     # noqa: E402
+from evolve import EvolutionRun                                     # noqa: E402
+
+EXACT_CAP = 2000
+
+BRANCH_GUIDE = """\
+bm25       Ranks by word overlap, rare words weighted higher. Good for unusual or
+           technical vocabulary. Blind to paraphrase. Write 4-12 content words, no
+           punctuation or operators.
+
+embedding  Ranks by meaning, so it finds paraphrases that share no words. Blind to
+           rare specific tokens, which get averaged away inside {chunk}.
+           Write a natural sentence or phrase describing the situation.
+
+exact      Literal substring match on whole words. It is RANKED AND CUT at the first
+           {cap:,} {docs}, so a phrase occurring more widely than that returns only an
+           arbitrary slice of its matches: "water resistant" occurs in 83,045 {docs}
+           and we would see 2.4% of them.
+           It wins on phrases SPECIFIC enough that fewer than {cap:,} {docs} contain
+           them, two to four words, for example {exact_examples}.
+           It FAILS both on generic phrases {authors} reuse everywhere, which get
+           truncated, and on long sentences, which never recur verbatim.
+           Never write a full sentence for this branch."""
+
+
+def _w(words):
+    return {**words, "DOCS": words["docs"].upper(), "cap": EXACT_CAP}
+
+
+def branch_guide(words):
+    return BRANCH_GUIDE.format(**_w(words))
+
+
+def build_gen0_prompt(context, words):
+    """The opening population. A different job from breeding, so a different prompt.
+
+    The shared prompt asks for queries aimed at what "the queries above would not
+    reach", and for a rationale naming what each reaches "that the previous queries
+    did not". At generation 0 both point at nothing.
+
+    This matters: the first 125-175 judgments of every campaign are spent on
+    generation 0, and it is where this lane loses to the baseline -- 0.174 recall at
+    a budget of 100 entities against RRF's 0.251. The job is COVERAGE, not novelty
+    against an empty set.
+    """
+    w = _w(words)
+    quota = context.get("branch_quota") or {}
+    n = sum(quota.values())
+    parts = [f"QUESTION WE ARE TRYING TO ANSWER EXHAUSTIVELY:\n{context['question']}\n",
+             "SEARCH BRANCHES:\n" + branch_guide(words) + "\n"]
+    if context.get("seeded"):
+        lines = [f"  [{b}] the question text, verbatim" for b in context["seeded"]]
+        parts.append("ALREADY BEING ISSUED, so do not restate the question:\n"
+                     + "\n".join(lines) + "\n")
+    want = ", ".join(f"{c} for {b}" for b, c in quota.items() if c)
+    parts.append(
+        f"Write exactly {n} opening queries, using exactly this branch mix: {want}.\n\n"
+        f"This question bundles SEVERAL CONSTRAINTS. A {w['doc']} is relevant only if\n"
+        f"it satisfies all of them, but a query expressing all of them at once\n"
+        f"retrieves almost nothing, and {n} paraphrases of the whole question all\n"
+        f"retrieve the same {w['docs']}.\n\n"
+        f"So pull the question apart first. Name its separate constraints, then aim\n"
+        f"each query at a DIFFERENT constraint or a different pair of them, in the\n"
+        f"vocabulary {w['authors']} would actually use. Two queries that would return\n"
+        f"the same {w['docs']} are worth one slot, not two.\n\n"
+        f"Each needs a one-line rationale naming which constraints it targets.")
+    return "\n".join(parts)
+
+
+def build_breed_prompt(context, n, words):
+    """The shared breeding prompt, with TRQA's exact guidance and two extra signals.
+
+    `found`, `budget_left` and `missed_excerpts` were all being passed into the
+    shared prompt builder and silently ignored. The branch rates are the useful
+    half: the model picks a branch for every query it writes, but saw only
+    per-query counts and had to infer which branch was paying. On TRQA the spread
+    is wide -- bm25 1.96, embedding 1.61, exact 1.18 finds per 100.
+    """
+    w = _w(words)
+    base = build_prompt(context, n, words)
+    # Swap the shared (SEC-shaped) branch guide for the honest one. Replace the exact
+    # rendered string rather than slicing: the guide contains blank lines, so looking
+    # for the next "\n\n" cuts it off after the first branch.
+    shared = SHARED_BRANCH_GUIDE.format(**{**words, "DOCS": words["docs"].upper()})
+    if shared not in base:
+        raise AssertionError("shared branch guide not found in prompt; breeder.py "
+                             "BRANCH_GUIDE changed shape, update trqa_loop.py")
+    base = base.replace(shared, branch_guide(words), 1)
+
+    extra = []
+    if context.get("branch_yield"):
+        lines = []
+        for branch, (found, spent) in sorted(context["branch_yield"].items()):
+            rate = (100.0 * found / spent) if spent else 0.0
+            lines.append(f"  {branch:<10} {rate:5.2f} new per 100 judged "
+                         f"({found} found in {spent} judgments)")
+        extra.append("HOW EACH BRANCH HAS PAID OFF SO FAR IN THIS CAMPAIGN:\n"
+                     + "\n".join(lines)
+                     + "\nYou choose the branch for each query. Spend where it pays.\n")
+    if context.get("progress"):
+        pr = context["progress"]
+        extra.append(f"PROGRESS: {pr['found']} relevant {w['docs']} found so far. "
+                     f"{pr['budget_left']} of {pr['budget']} judgments remain.\n")
+    if context.get("branch_quota"):
+        quota = context["branch_quota"]
+        want = ", ".join(f"{c} for {b}" for b, c in quota.items() if c)
+        extra.append(f"Use exactly this branch mix: {want}.")
+    if not extra:
+        return base
+    return base + "\n\n" + "\n".join(extra)
+
+
+class TrqaBreeder(LLMBreeder):
+    """LLMBreeder with TRQA's prompts. Only `prompt_for` differs."""
+
+    def prompt_for(self, context, n):
+        if context.get("gen0"):
+            return build_gen0_prompt(context, self.words)
+        return build_breed_prompt(context, n, self.words)
+
+
+def make_trqa_breeder(cfg, cost, stub=False):
+    if stub:
+        return StubBreeder()
+    return TrqaBreeder(cfg["breeder_model"], cost, words=cfg.get("corpus") or {})
+
+
+class TrqaEvolutionRun(EvolutionRun):
+    """The shared loop, with the elite tiebreak fixed and two extra prompt signals.
+
+    **The bug.** `select_elites()` already drops queries that spent nothing, with a
+    comment saying an exhausted query "would win its branch on the tiebreak and hold
+    the slot forever". The zero-YIELD case slips past that guard: a query that still
+    has unjudged results to offer does spend judgments, so it stays live, but if it
+    finds nothing its fitness is 0. When a whole branch ties at 0 the sort falls
+    through to `q.query_id` ascending -- and `g0-` sorts before `g1`, `g2`. In a
+    zero-fitness tie the oldest query always wins, so generation-0 queries are
+    effectively immortal.
+
+    Measured across the 20 bake-off campaigns: of 69 generations that found nothing
+    at all, **86% still had a generation-0 query holding an elite slot**. It is a
+    strong candidate for the 31.6% of budget spent after the last productive
+    generation.
+
+    **The fix.** When fitness ties, prefer the younger query, so a slot can turn
+    over. Same intent as the existing `live` filter, extended from "spent nothing"
+    to "found nothing". Deliberately a tiebreak and not a cull: a query that found
+    nothing this generation is not necessarily exhausted -- next generation it
+    offers its next unjudged results -- so it keeps its slot when nothing younger
+    is tied with it.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._branch_stats = {}
+        self._budget = self.judge.budget if hasattr(self.judge, "budget") else None
+
+    def select_elites(self, population, results):
+        if not self.cfg.get("elite_tiebreak_recent"):
+            return super().select_elites(population, results)
+        keep = self.cfg.get("elites_per_branch", 1)
+        by_branch = {}
+        for query in population:
+            key = ("_all" if self.cfg.get("elite_mode", "per_branch") == "global"
+                   else query.branch)
+            by_branch.setdefault(key, []).append(query)
+        elites = []
+        for branch in sorted(by_branch):
+            live = [q for q in by_branch[branch]
+                    if results[q.query_id]["judgments_spent"] > 0]
+            ranked = sorted(
+                live,
+                key=lambda q: (-self.fitness(results[q.query_id]),
+                               -results[q.query_id]["new_found"],
+                               -getattr(q, "born", 0),          # younger first on a tie
+                               q.query_id))
+            elites.extend(ranked[:keep])
+        if self.cfg.get("keep_productive"):
+            elites += self._productive(population, results, elites)
+        elite_ids = {q.query_id for q in elites}
+        return elites, [q for q in population if q.query_id not in elite_ids]
+
+    def build_context(self, elites, dropped, results, found_this_gen):
+        context = super().build_context(elites, dropped, results, found_this_gen)
+        if not self.cfg.get("prompt_progress"):
+            return context
+        for q in list(elites) + list(dropped):
+            r = results.get(q.query_id)
+            if not r:
+                continue
+            stat = self._branch_stats.setdefault(q.branch, [0, 0])
+            stat[0] += r["new_found"]
+            stat[1] += r["judgments_spent"]
+        if self._branch_stats:
+            context["branch_yield"] = {b: tuple(v) for b, v in self._branch_stats.items()}
+        budget = self._budget if self._budget is not None else self.judge.used
+        context["progress"] = {"found": len(self.ledger.found()),
+                               "budget_left": max(budget - self.judge.used, 0),
+                               "budget": budget}
+        return context

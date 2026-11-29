@@ -131,12 +131,6 @@ class EvolutionRun:
         self.generations = []
         # dedup_queries: every (branch, query) ever run or offered, so none runs twice.
         self.dedup = bool(cfg.get("dedup_queries"))
-        # prompt_progress: tell the breeder how each branch has paid off and how much
-        # budget is left. Both were already computed and thrown away. Off by default
-        # so the SEC and PubMed prompts stay byte for byte what they were.
-        self.prompt_progress = bool(cfg.get("prompt_progress"))
-        self._branch_stats = {}
-        self.budget = budget
         self._tried = {}
         self.children_rejected = Counter()
         self._first_batches = []      # (generation, new_found, spent) of each new query's first run
@@ -547,20 +541,6 @@ class EvolutionRun:
         }
         if self.dedup:
             context["tried"] = list(self._tried.values())
-        if self.prompt_progress:
-            for q in list(elites) + list(dropped):
-                r = results.get(q.query_id)
-                if not r:
-                    continue
-                stat = self._branch_stats.setdefault(q.branch, [0, 0])
-                stat[0] += r["new_found"]
-                stat[1] += r["judgments_spent"]
-            if self._branch_stats:
-                context["branch_yield"] = {b: tuple(v)
-                                           for b, v in self._branch_stats.items()}
-            context["progress"] = {"found": len(self.ledger.found()),
-                                   "budget_left": max(self.budget - self.judge.used, 0),
-                                   "budget": self.budget}
         return context
 
     def _fresh_children(self, context, n):

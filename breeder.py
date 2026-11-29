@@ -28,19 +28,6 @@ SEC = {
                       '           "work from home", "do-it-yourself"',
 }
 
-# The exact branch does not behave the same way on every collection, and the guide
-# has to say which one it is describing. On SEC it scans every chunk, so it really
-# is complete. On TRQA it is a Lucene PhraseQuery cut at k, where "water resistant"
-# matches 83,045 passages and we see 2,000 of them -- 2.4%. Telling the model a
-# truncated branch is complete steers it toward exactly the widely-reused phrases
-# that truncation punishes, and exact is our weakest branch. Collections override
-# this through cfg["corpus"]["exact_guide"].
-EXACT_GUIDE_COMPLETE = """It is the only branch that is
-           COMPLETE: it returns every {doc} containing the pattern, with no cutoff.
-           It wins on SHORT IDIOMATIC phrases that many {authors} reuse verbatim,
-           two to four words, for example {exact_examples}.
-           It FAILS on long or specific sentences, which never recur across {docs}."""
-
 # Why each branch misses different things, and how to write for it. The exact-phrase
 # guidance is load-bearing: without it the model writes sentence-length patterns that
 # never recur verbatim across companies, and both exact slots return nothing.
@@ -53,7 +40,11 @@ embedding  Ranks by meaning, so it finds paraphrases that share no words. Blind 
            rare specific tokens, which get averaged away inside {chunk}.
            Write a natural sentence or phrase describing the situation.
 
-exact      Literal substring match on whole words. {exact_guide}
+exact      Literal substring match on whole words. It is the only branch that is
+           COMPLETE: it returns every {doc} containing the pattern, with no cutoff.
+           It wins on SHORT IDIOMATIC phrases that many {authors} reuse verbatim,
+           two to four words, for example {exact_examples}.
+           It FAILS on long or specific sentences, which never recur across {docs}.
            Never write a full sentence for this branch."""
 
 SYSTEM = """\
@@ -95,16 +86,9 @@ class BreedingFailed(Exception):
     """The breeder could not produce usable queries."""
 
 
-def _words(words):
-    """Template vars, with the exact-branch guidance resolved for this collection."""
-    w = {**words, "DOCS": words["docs"].upper()}
-    w["exact_guide"] = w.get("exact_guide", EXACT_GUIDE_COMPLETE).format(**w)
-    return w
-
-
 def build_prompt(context, n, words=SEC):
     """context is what evolve.py assembles. Returns the user message text."""
-    w = _words(words)
+    w = {**words, "DOCS": words["docs"].upper()}
     parts = [f"QUESTION WE ARE TRYING TO ANSWER EXHAUSTIVELY:\n{context['question']}\n"]
 
     parts.append("SEARCH BRANCHES:\n" + BRANCH_GUIDE.format(**w) + "\n")
@@ -137,84 +121,10 @@ def build_prompt(context, n, words=SEC):
         parts.append(f"EXCERPTS FROM {w['DOCS']} THAT WERE RETRIEVED BUT NOT RELEVANT. Steer away\n"
                      "from this kind of material:\n" + "\n".join(lines) + "\n")
 
-    if context.get("branch_yield"):
-        # The model picks the branch for every query it writes, but until now it saw
-        # only per-query counts and had to infer which BRANCH was paying. On TRQA the
-        # spread is wide (bm25 1.96, embedding 1.61, exact 1.18 finds per 100) and
-        # worth acting on.
-        lines = []
-        for branch, (found, spent) in sorted(context["branch_yield"].items()):
-            rate = (100.0 * found / spent) if spent else 0.0
-            lines.append(f"  {branch:<10} {rate:5.2f} new per 100 judged "
-                         f"({found} found in {spent} judgments)")
-        parts.append("HOW EACH BRANCH HAS PAID OFF SO FAR IN THIS CAMPAIGN:\n"
-                     + "\n".join(lines)
-                     + "\nYou choose the branch for each query. Spend where it pays.\n")
-
-    if context.get("progress"):
-        pr = context["progress"]
-        parts.append(f"PROGRESS: {pr['found']} relevant {w['docs']} found so far. "
-                     f"{pr['budget_left']} of {pr['budget']} judgments remain.\n")
-
-    quota = context.get("branch_quota")
-    if quota:
-        # An explicit per-branch count. "Spread them across branches" is advice the
-        # model is free to ignore, and it did: 4 of 20 TRQA gen0 populations came
-        # back 3 exact / 2 bm25 / 1 embedding. The branch decides how the text must
-        # be written, so a mix cannot be corrected after the fact -- it has to be
-        # asked for.
-        want = ", ".join(f"{c} for {b}" for b, c in quota.items() if c)
-        parts.append(
-            f"Write exactly {n} NEW queries that aim at relevant {w['docs']} the queries "
-            f"above would not reach. Use exactly this branch mix: {want}. Each needs a "
-            f"one-line rationale naming what it reaches that the previous queries did not.")
-    else:
-        parts.append(
-            f"Write exactly {n} NEW queries that aim at relevant {w['docs']} the queries above "
-            f"would not reach. Spread them across branches. Each needs a one-line rationale "
-            f"naming what it reaches that the previous queries did not.")
-    return "\n".join(parts)
-
-
-def build_gen0_prompt(context, words=SEC):
-    """The opening population. A different job from breeding, so a different prompt.
-
-    build_prompt() asks for queries aimed at what "the queries above would not
-    reach", and for a rationale naming what each reaches "that the previous queries
-    did not". At generation 0 there are no previous queries, so both instructions
-    point at nothing and the model is being asked to differ from an empty set.
-
-    That matters more than it sounds. The first 125-175 judgments of every campaign
-    are spent on generation 0, and it is where this lane loses to the baseline:
-    0.174 recall at a budget of 100 entities against RRF's 0.251. The job here is
-    COVERAGE of the question, not novelty against nothing.
-
-    The question itself is issued verbatim on the seeded branches by the caller, so
-    this prompt asks for queries that go beyond restating it.
-    """
-    w = _words(words)
-    quota = context.get("branch_quota") or {}
-    n = sum(quota.values())
-    parts = [f"QUESTION WE ARE TRYING TO ANSWER EXHAUSTIVELY:\n{context['question']}\n",
-             "SEARCH BRANCHES:\n" + BRANCH_GUIDE.format(**w) + "\n"]
-
-    if context.get("seeded"):
-        lines = [f"  [{b}] the question text, verbatim" for b in context["seeded"]]
-        parts.append("ALREADY BEING ISSUED, so do not restate the question:\n"
-                     + "\n".join(lines) + "\n")
-
-    want = ", ".join(f"{c} for {b}" for b, c in quota.items() if c)
     parts.append(
-        f"Write exactly {n} opening queries, using exactly this branch mix: {want}.\n\n"
-        f"This question bundles SEVERAL CONSTRAINTS. A {w['doc']} is relevant only if it\n"
-        f"satisfies all of them, but a query that tries to express all of them at once\n"
-        f"retrieves almost nothing, and {n} paraphrases of the whole question all\n"
-        f"retrieve the same {w['docs']}.\n\n"
-        f"So: pull the question apart first. Name its separate constraints, then aim\n"
-        f"each query at a DIFFERENT constraint or a different pair of them, in the\n"
-        f"vocabulary {w['authors']} would actually use. Two queries that would return\n"
-        f"the same {w['docs']} are worth one slot, not two.\n\n"
-        f"Each needs a one-line rationale naming which constraints it targets.")
+        f"Write exactly {n} NEW queries that aim at relevant {w['docs']} the queries above "
+        f"would not reach. Spread them across branches. Each needs a one-line rationale "
+        f"naming what it reaches that the previous queries did not.")
     return "\n".join(parts)
 
 
@@ -313,9 +223,14 @@ class LLMBreeder:
         self.fallback = StubBreeder()
         self.fallbacks_used = 0
 
+    def prompt_for(self, context, n):
+        """The user message for this call. A hook so a collection can supply its own
+        prompt without this file knowing about it -- scripts/trqa/trqa_loop.py
+        overrides it. Pure extraction: the default is what breed() always did."""
+        return build_prompt(context, n, self.words)
+
     def breed(self, context, n):
-        prompt = (build_gen0_prompt(context, self.words) if context.get("gen0")
-                  else build_prompt(context, n, self.words))
+        prompt = self.prompt_for(context, n)
         last_error = None
         for _ in range(self.attempts):
             try:

@@ -89,3 +89,51 @@ Five queries, selected as our worst, and four changes moved at once so this
 cannot attribute the +0.141 across the other four to any one of them. The
 diagnosis of the tiebreak, by contrast, is read directly off the generation logs
 and the 86% figure spans all 20 bake-off campaigns.
+
+---
+
+## The elite tiebreak fix: works, changes nothing (2026-11-29)
+
+Re-ran the same 5 with the same cached gen0, so the tiebreak was the only
+variable. It does exactly what it was designed to do:
+
+```
+seeded:    gen 1-5 elites frozen at  g0-1, g0-seed-embedding, g1q4
+elitefix:  gen 1 g1q3,g1q1,g1q4 -> gen 2 g1q3,g2q5,g2q7 -> gen 3 g1q3,g3q10,g3q9 -> ...
+```
+
+The population turns over every generation and the seeded query drops out after
+generation 0. **Recall on `1165_WMC` is 0.375 either way.**
+
+So the freeze was real, and 86% prevalent, and the fix removes it -- but the
+freeze was not *causing* the low recall. The earlier inference, that the
+no-seeding run turned over at generation 3 *and* gained +3 finds, was correlation.
+
+## None of these differences are measurable at n=5
+
+```
+comparison                     mean      SE       t
+seeding vs aggregation       -0.0468  0.0854   -0.55
+elite fix vs seeding         -0.0052  0.0224   -0.23
+both vs aggregation          -0.0520  0.0912   -0.57
+```
+
+Per-query recall sd on this set is 0.117, so the SE of a mean at n=5 is 0.052 and
+a paired difference needs roughly 0.17 to clear t=2. **Every comparison in this
+file is inside the noise, including the apparent finding that aggregation alone is
+best.**
+
+That makes the last three runs unresolvable by design, not by bad luck. Tuning on
+5 queries costs $0.30 a run and cannot answer a question about a 0.05 effect; one
+$1.33 run at n=20 halves the standard error and can. The 5-query set is still the
+right tool for *diagnosis* -- the generation traces and the 86% figure are solid,
+because they are mechanism, not means -- but not for deciding whether to keep a
+change.
+
+## Standing
+
+The configuration adopted remains **aggregation on, seeding off, tiebreak off**,
+not because it measurably wins but because it is the only change in this sequence
+that was verified at n=20 and on a mechanism (passage evidence) rather than a mean.
+Seeding and the tiebreak are implemented, gated off, and available to re-test at a
+sample size that can resolve them.
