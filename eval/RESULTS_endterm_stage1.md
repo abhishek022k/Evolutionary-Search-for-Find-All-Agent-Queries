@@ -619,3 +619,17 @@ exact queries on specific instances (drug names) written by the breeder reach th
    ...; the list is my judgment). The PharmacologicalAction explode that fixed the key in
    Stage 0 also pulls these in, so `antibacterials` recall is capped below 100% by key
    noise, not only by search.
+
+**Follow-up: can run-to-run variety be bought at equal budget? No.** Islands replayed
+from the existing Haiku logs (a run's first n judgments are exactly an n-budget run).
+Mean recall at a total of 4,000 judgments:
+
+| arm | one run × 4,000 | two runs × 2,000, union | three runs × 1,333, union |
+|---|---:|---:|---:|
+| evolution + history | 86.0 | 79.7 | 74.5 |
+| no survivors | 84.2 | 75.3 | 70.3 |
+
+Splitting the budget loses 6-9 points on every question: the late judgments of one long
+run are worth more than the early judgments of a second. (Separate runs re-judge some of
+the same abstracts, which a shared-ledger island model would not; that cannot close a
+gap this size.)
