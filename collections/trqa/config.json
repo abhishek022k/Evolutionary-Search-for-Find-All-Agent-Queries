@@ -28,10 +28,7 @@
     "exact_examples": "\"adjustable shoulder strap\", \"reinforced stitching\",\n           \"non slip grip\", \"brushed nickel finish\""
   },
   "entity_aggregation": "rrf",
-  "gen0_seed_question": [
-    "bm25",
-    "embedding"
-  ],
-  "prompt_progress": true,
-  "elite_tiebreak_recent": true
+  "gen0_seed_question": [],
+  "prompt_progress": false,
+  "elite_tiebreak_recent": false
 }

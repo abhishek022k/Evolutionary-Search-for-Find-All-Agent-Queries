@@ -166,6 +166,10 @@ def main():
     p.add_argument("--resume", action="store_true",
                    help="Skip campaigns that already wrote a result. For paid runs.")
     p.add_argument("--run-id")
+    p.add_argument("--set", action="append", default=[], metavar="KEY=JSON",
+                   help="Override a config key, e.g. --set elite_tiebreak_recent=true. "
+                        "Keeps an ablation's arms in the command that ran them instead "
+                        "of in a config file that drifts between runs.")
     args = p.parse_args()
 
     load_env(os.path.join(ROOT, ".env"))
@@ -183,6 +187,12 @@ def main():
                        ("seed", args.seed)):
         if value is not None:
             cfg[key] = value
+    for item in args.set:
+        key, _, raw = item.partition("=")
+        try:
+            cfg[key] = json.loads(raw)
+        except json.JSONDecodeError:
+            cfg[key] = raw            # bare strings need no quoting
     budget = args.budget if args.budget is not None else cfg["judgment_budget"]
     seed = cfg.get("seed", 0)
 
@@ -261,6 +271,7 @@ def main():
 
     mean = sum(r["recall"] for r in rows) / len(rows) if rows else 0.0
     summary = {"run_id": run_id, "git_commit": git_commit(), "queries": len(rows),
+               "config_overrides": args.set,
                "budget": budget, "seed": seed,
                "breeder": "stub" if args.stub else cfg["breeder_model"],
                "fitness_mode": cfg.get("fitness_mode", "novelty"),
