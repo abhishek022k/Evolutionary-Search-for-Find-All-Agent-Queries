@@ -359,3 +359,39 @@ Recall %:
    (`combination_chemo` 92.0 vs 81.6, `antibacterials` 67.6 vs 57.1), and on
    `combination_chemo` the Sonnet breeder beats the stub (92.0 vs 87.6).
 5. Default stays the **old loop**: the switches remain for the ablation table.
+
+## PubMed headline — Sonnet evolution vs RRF on all 4 questions
+
+Run 2026-11-29, approved by Sid. Old (default) loop, Sonnet breeder, seed 2020, budget
+4,000, one run per question. New runs: `water_pollutants` $0.360, `susceptibility_testing`
+$0.400. Lane B paid total: **$2.54**.
+
+Recall %:
+
+| question | arm | 250 | 500 | 1,000 | 2,000 | 3,000 | 4,000 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| water_pollutants | RRF gen0 | 23.5 | 35.0 | 53.8 | 67.7 | 74.4 | 78.1 |
+| | stub | 22.8 | 34.7 | 53.4 | 72.2 | 80.7 | 86.8 |
+| | Sonnet | 24.5 | 40.4 | 68.0 | 87.9 | 94.1 | **95.8** |
+| susceptibility_testing | RRF gen0 | 26.5 | 39.2 | 51.9 | 64.4 | 71.5 | 74.8 |
+| | stub | 24.3 | 35.8 | 50.8 | 66.0 | 72.6 | 77.9 |
+| | Sonnet | 23.0 | 38.0 | 61.5 | 79.7 | 88.2 | **90.9** |
+| antibacterials | RRF gen0 | 10.5 | 19.2 | 30.6 | 44.1 | 51.5 | 57.1 |
+| | stub | 8.5 | 18.4 | 35.7 | 55.8 | 64.3 | 64.3 |
+| | Sonnet | 9.4 | 18.7 | 34.3 | 53.3 | 62.4 | **67.6** |
+| combination_chemo | RRF gen0 | 20.0 | 32.2 | 47.0 | 66.7 | 76.1 | 81.6 |
+| | stub | 19.7 | 33.9 | 57.9 | 78.7 | 84.0 | 87.6 |
+| | Sonnet | 20.8 | 38.1 | 61.6 | 79.8 | 87.6 | **92.0** |
+| **mean** | RRF question text | 12.6 | 20.5 | 33.0 | 48.7 | 57.5 | 61.0 |
+| | RRF gen0 | 20.1 | 31.4 | 45.8 | 60.7 | 68.3 | 72.9 |
+| | stub | 18.8 | 30.7 | 49.5 | 68.2 | 75.4 | 79.1 |
+| | **Sonnet** | 19.4 | 33.8 | **56.4** | **75.2** | **83.1** | **86.6** |
+
+1. **Sonnet evolution beats RRF on all 4 questions at every budget from 1,000.** Mean
+   lead: +10.5 at 1,000, +14.5 at 2,000, +13.7 at 4,000. At 250 the two are level
+   (−0.7): with only one generation run, evolution has had nothing to evolve.
+2. **The breeder matters on PubMed:** Sonnet beats the stub by about 7 points from
+   1,000 on (+7.4 at 4,000). The exception is `antibacterials`, where the stub is
+   1.4-2.5 points ahead from 1,000 to 3,000.
+3. Caveat: one seed per question. The stub's seed spread was 1-4 points, well below
+   these gaps.
