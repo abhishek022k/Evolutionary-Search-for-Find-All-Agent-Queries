@@ -39,7 +39,7 @@ from engine import TrqaEngine                                      # noqa: E402
 from evolve import EvolutionRun                                    # noqa: E402
 from judge import CostTracker                                      # noqa: E402
 from breeder import make_breeder                                   # noqa: E402
-from run_evolution import git_commit                               # noqa: E402
+from run_evolution import git_commit, load_env                     # noqa: E402
 
 BRANCH_PLAN = ("bm25", "bm25", "embedding", "embedding", "exact", "exact")
 
@@ -116,6 +116,12 @@ def main():
                    help="Skip campaigns that already wrote a result. For paid runs.")
     p.add_argument("--run-id")
     args = p.parse_args()
+
+    load_env(os.path.join(ROOT, ".env"))
+    if not args.stub and not os.environ.get("ANTHROPIC_API_KEY"):
+        # Fail here, not after the 50 s index load and the first campaign's searches.
+        raise SystemExit("ANTHROPIC_API_KEY is not set and .env did not supply it. "
+                         "Pass --stub to run without a breeder.")
 
     cfg = json.load(open(args.config))
     if os.environ.get("TRQA_DIR"):

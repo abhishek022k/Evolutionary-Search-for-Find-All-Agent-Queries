@@ -9,7 +9,7 @@ online, a canary is embedded in the data, and this repo is public. Query text,
 document ids and qrels stay on local disk. `collections/trqa/.gitignore` denies
 everything by default; do not weaken it.
 
-Last updated 2026-11-28 (adapter built).
+Last updated 2026-11-28 (adapter built; breeder bake-off running).
 
 ---
 
@@ -83,6 +83,17 @@ and the effect we are looking for is 3.5, so a mean comparison at this size retu
 a number that looks like an answer and is not.
 
 Recorded here **before running** so a 7/10 does not get rationalised afterwards.
+
+**gen0 is written by Haiku and shared by both arms.** The alternative — each model
+writes its own openers — measures the model end to end but confounds opener quality
+with breeding quality, and at n=10 that extra variance costs more than the realism
+buys. Holding gen0 fixed makes the test answer one question: *given the same
+starting population, which model breeds better?* The report must say so; "Sonnet
+writes better opening queries" is **not** a claim this test can support.
+
+Run: `bakeoff_haiku_n10` / `bakeoff_sonnet_n10`, seed 0 sample, budget 1,000,
+oracle judge, gen0 cache `collections/trqa/gen0/` (gitignored — it contains TRQA
+question-derived text).
 
 ---
 
