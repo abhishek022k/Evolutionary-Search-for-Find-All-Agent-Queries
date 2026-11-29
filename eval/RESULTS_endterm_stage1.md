@@ -395,3 +395,41 @@ Recall %:
    1.4-2.5 points ahead from 1,000 to 3,000.
 3. Caveat: one seed per question. The stub's seed spread was 1-4 points, well below
    these gaps.
+
+## Stage 2 Phase A — would stratified immigrants pay on PubMed? No (free replay)
+
+Run 2026-11-29. `scripts/pubmed/immigrant_replay.py` (output
+`eval/immigrant_replay_pubmed.json`), the honest replay from
+`scripts/trqa/immigrant_replay.py` applied to our four Sonnet campaigns (old loop).
+Cells are ranked only on what the campaign had found by judgment 2,000; yield is
+relevant abstracts the campaign **never** found, over abstracts it never judged.
+Partitions: journal (4,262), k-means 40 / 256 / 1,024 over the abstract embeddings.
+Rankers: finds in cell, find rate (finds / cell size), precision among judged.
+`oracle` ranks cells by the misses themselves and bounds any chooser.
+
+**Net gain** = misses in the targeted pool minus what the branches would have found
+with the same judgments at their last-1,000 yield:
+
+| question | never found | branches, last 1,000 (per 100) | best real, per question | oracle ceiling |
+|---|---:|---:|---:|---:|
+| water_pollutants | 25 | 1.0 | +1.62 recall pts | +2.43 |
+| susceptibility_testing | 54 | 1.6 | +1.09 | +3.17 |
+| antibacterials | 597 | 9.6 | +0.76 | +2.36 |
+| combination_chemo | 36 | 2.0 | +0.00 | +1.81 |
+
+The "best real" column picks the best of 36 settings per question after the fact.
+Fixed in advance, the best single setting (k-means 1,024, top-10 cells by finds) gives
+**+0.53 recall points** on the mean (+1.07, +0.27, +0.76, −0.00).
+
+1. **Per judgment, immigrants do beat the late branches here**, unlike TRQA: e.g.
+   `antibacterials` k-means 1,024 top-10 by finds yields 26.5 per 100 against 9.6.
+   That fits Abhishek's density account (PubMed is 130-550× denser).
+2. **But there is almost nothing left for them to reach.** Sonnet already finds 91-96%
+   on three questions (25-54 misses). On `antibacterials`, where 597 remain, the cells a
+   campaign can identify hold 1-5% of the misses; even the oracle's top-10 fine cells
+   hold 18%. The gen0 concentration result (half the embedding's misses in 4-12% of the
+   collection) does not survive a full campaign: what a campaign still misses is spread out.
+3. **Verdict: no immigrants.** The ceiling is +1.8 to +3.2 recall points with perfect
+   cell choice; a fixed real setting gets about +0.5. Phases B and C are not worth
+   building or paying for. One campaign per question, so the per-question numbers are
+   noisy; the ceiling is the robust part.
