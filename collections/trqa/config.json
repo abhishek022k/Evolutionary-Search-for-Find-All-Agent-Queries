@@ -20,7 +20,7 @@
   "elites_per_branch": 1,
   "max_generations": 40,
   "seed": 0,
-  "breeder_model": "claude-haiku-5-5",
+  "breeder_model": "claude-sonnet-5-5",
   "metadata_amplify": false,
 
   "corpus": {
