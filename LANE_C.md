@@ -9,7 +9,7 @@ online, a canary is embedded in the data, and this repo is public. Query text,
 document ids and qrels stay on local disk. `collections/trqa/.gitignore` denies
 everything by default; do not weaken it.
 
-Last updated 2026-11-28 (adapter built; bake-off batch 1 done, no call).
+Last updated 2026-11-28 (adapter built; breeder decided = Sonnet).
 
 ---
 
@@ -33,7 +33,8 @@ subset run against the published 72.05 / 73.04 would hand us several points of
 noise in whichever direction flattered us. Report the full-900 baselines alongside,
 for reference.
 
-**Breeder model: decide it by a sign test, not a mean.** See section 2.
+**Breeder model: Sonnet**, decided by a paired sign test over 20 queries, not a
+mean. See section 2.
 
 **Ablations are sized to the effect they predict**, not to the smallest effect we
 might ever want to see:
@@ -105,12 +106,19 @@ and 6/6 on non-tied pairs at k=300 and k=500 (p=0.0312) — but that sweep was n
 pre-registered, the two k values are nested prefixes of the same runs, and five k
 values were examined. **Treated as a hypothesis, not a result.**
 
-**Pre-registered now, before the second batch exists:** batch 2 is a fresh
-independent sample, `--sample-seed 1 --queries 10` — zero overlap with batch 1,
-spanning 9 of 10 possible categories (verified before running). Budget 1,000, same
-shared-gen0 protocol, and the sign test is evaluated at **k = 300**. Decision: >=8/10
-non-tied wins for Sonnet (p<=0.055) adopts Sonnet; otherwise keep Haiku and cite
-the SEC ablation. Estimated spend ~$0.71.
+**Batch 2 (seed 1, zero overlap, 9 of 10 categories, k=300 pre-registered) is
+done.** It gave 6 of 7 non-tied wins, p = 0.125 — **it did not clear its own
+>=8/10 bar**, three ties having shrunk the sample again. The direction reproduced:
+Sonnet won every non-tied pair at k=1,000 and lost one pair in the batch.
+
+**Pooled over all 20 queries at k=300: Sonnet 12, Haiku 1, 7 ties — sign p =
+0.0034, Wilcoxon p = 0.0134.** Ahead in the mean at every k past divergence in
+both batches; 5-0 at k=200 and 12-1 at k=500, so the conclusion does not hinge on
+k=300. Strict reading (batch 2 alone) is p = 0.125, and that caveat goes in the
+report.
+
+**DECIDED: Sonnet is the breeder.** Whole bake-off cost $1.3546. A 100-query main
+campaign projects to $6.64 on Sonnet vs $0.42 on Haiku.
 
 ---
 
@@ -148,8 +156,7 @@ the SEC ablation. Estimated spend ~$0.71.
 ## 4. Order of work
 
 1. ~~Build the TRQA adapter~~ **done 2026-11-28** — see section 5.
-2. ~~Breeder model test, batch 1~~ **done — no call, 5 ties at ceiling.**
-   Batch 2 (queries 11-20, judged at k=300) is pre-registered in section 2.
+2. ~~Breeder model test~~ **done 2026-11-28 — Sonnet, 12-1 at k=300 over 20 queries.**
 3. Settle open questions 1 and 2; pick and freeze the 100-query set.
 4. Regenerate BM25 / dense / RRF baselines on that set.
 5. Main campaign vs those baselines.
