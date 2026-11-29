@@ -116,3 +116,58 @@ amplify is not logged, so metadata's own finds per 100 are not separable yet.
 
 Reproduce: `python run_evolution.py --config collections/pubmed/config.json --question
 <q> --gen0 collections/pubmed/gen0_<q>.json --stub [--metadata-amplify]`.
+
+---
+
+## PubMed head-to-head — evolution vs RRF at equal budget
+
+Run 2026-11-29, free. Same question as the TRQA check in
+`eval/RESULTS_trqa_baseline_check.md`. No unit problem here: one abstract is one
+document is one judgment, so every arm spends the same currency.
+
+- **RRF gen0**: `baseline.py`, RRF over the same six gen0 queries evolution starts from,
+  judged down the fused list. The plan's honest baseline.
+- **RRF question**: the config's question text on the bm25 and embedding branches, fused.
+  The TRQA diagnosis arm. Its list runs out at ~3,200-3,500.
+- **evo stub (+meta)**: the stub-breeder runs above (no LLM). A run that stopped early
+  (generation cap) carries its final recall forward, which is conservative for evolution.
+
+Recall % at each budget, mean over the four questions:
+
+```
+arm                100    250    500   1000   2000   3000   4000
+RRF gen0           9.6   20.1   31.4   45.8   60.7   68.3   72.9
+RRF question       6.0   12.6   20.5   33.0   48.7   57.5   61.0
+evo stub           7.7   18.8   30.7   49.5   68.2   75.4   79.1
+evo stub+meta      7.7   18.7   31.0   49.6   68.7   77.1   81.2
+```
+
+Evo stub minus RRF gen0, points:
+
+```
+question                   100    250    500   1000   2000   3000   4000
+water_pollutants          -1.5   -0.7   -0.3   -0.3   +4.5   +6.4   +8.7
+susceptibility_testing    -2.9   -2.2   -3.4   -1.0   +1.7   +1.2   +3.0
+antibacterials            -1.0   -2.0   -0.8   +5.1  +11.7  +12.8   +7.1
+combination_chemo         -2.4   -0.2   +1.8  +10.9  +12.0   +8.0   +6.0
+```
+
+1. **Same shape as TRQA, different ending.** Evolution is slightly behind at small
+   budgets (-0.2 to -3.4 points up to 500), crosses over around 1,000, and is ahead on
+   all four questions from 2,000 on (+1.7 to +12.8). On TRQA it only drew level.
+2. **The TRQA gen0 diagnosis does not transfer.** On PubMed the hand-written gen0 beats
+   the raw question text by ~12 points at 4,000 (3 of 4 questions). So "seed gen0 with
+   the question" is not a free win here; test it per collection.
+3. **This is not yet the method's win.** The stub breeder only rotates query words, so
+   the gain comes from the loop: elites re-run deeper into their own rankings, and amplify
+   is relevance feedback from confirmed finds. An *adaptive* baseline (Lane A, Stage 1)
+   has relevance feedback too, so this result answers "does iterating beat static
+   fusion" (yes, on PubMed) and not "does evolution beat iterating".
+
+**Caveats.** n=4 questions, one seed, no significance test. Stub breeder only; the
+real-breeder arm is paid and not yet approved. `antibacterials` and `combination_chemo`
+stub runs stopped at the 40-generation cap (2,965 and 3,886 judgments).
+
+Reproduce: `baseline.py --config collections/pubmed/config.json --question <q> --gen0
+collections/pubmed/gen0_<q>.json`; the question-text arm uses a two-row gen0 with the
+config's question on bm25 and embedding.
