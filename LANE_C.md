@@ -9,7 +9,8 @@ online, a canary is embedded in the data, and this repo is public. Query text,
 document ids and qrels stay on local disk. `collections/trqa/.gitignore` denies
 everything by default; do not weaken it.
 
-Last updated 2026-11-28 (adapter built; breeder decided = Sonnet).
+Last updated 2026-11-29 (breeder = Sonnet, gen0 included; baselines re-costed;
+evolution currently ties RRF on TRQA — see section 7).
 
 ---
 
@@ -139,17 +140,23 @@ campaign projects to $6.64 on Sonnet vs $0.42 on Haiku.
    first. Coordinate with Sid rather than writing a second implementation.
 3. **Whether to spend ~$4 replicating the breeder-model result** beyond the sign
    test. Current answer: no, cite the SEC ablation.
-4. **BLOCKER on the main comparison: our budget and the baseline's k are different
-   units.** `endterm_plan.md:307` settles the baseline protocol as *R@k = k
-   retrieved **passages**, scored as entity recall* — so BM25's 72.05 and RRF's
-   73.04 come from 1,000 passages, which dedupe to far fewer unique entities. A
-   campaign at budget 1,000 judges 1,000 **entities**. Comparing the two directly
-   gives us several times more examination than the baseline gets, in our favour,
-   and it is the same error `endterm_plan.md:123` warns about from the other side.
-   `scripts/trqa/repro_bm25.py` already computes both conventions (`by_pass` and
-   `by_ent`), so the equal-entity baseline costs nothing to produce. **Settle which
-   convention the headline uses before running the main campaign**, and report the
-   recall-vs-budget curve rather than one point, since the curve is free (below).
+4. ~~**BLOCKER:** budget and baseline k are different units.~~ **SETTLED
+   2026-11-29.** `endterm_plan.md:307` scores baselines over k retrieved
+   **passages**; a campaign budget buys **entities**. Re-scored in the campaign's
+   own currency by `scripts/trqa/baseline_by_entity.py` and
+   `scripts/trqa/baseline_rrf_by_entity.py`:
+
+   | entities | BM25 | dense | RRF |
+   |---:|---:|---:|---:|
+   | 100 | 28.87 | — | — |
+   | 1000 | **76.18** | — | — |
+
+   over all 900 for BM25; over the 20 bake-off queries BM25 82.27 / dense 77.66 /
+   **RRF 86.48**. **The headline uses entities examined, and the baseline is RRF.**
+   The published 72.05 is 4.13 points too generous to us and must not be the
+   comparison.
+5. **Does the method beat RRF at all on TRQA?** Currently **no** — see section 7.
+   This is the question the main campaign exists to answer, and it is open.
 
 ---
 
@@ -157,11 +164,15 @@ campaign projects to $6.64 on Sonnet vs $0.42 on Haiku.
 
 1. ~~Build the TRQA adapter~~ **done 2026-11-28** — see section 5.
 2. ~~Breeder model test~~ **done 2026-11-28 — Sonnet, 12-1 at k=300 over 20 queries.**
-3. Settle open questions 1 and 2; pick and freeze the 100-query set.
-4. Regenerate BM25 / dense / RRF baselines on that set.
-5. Main campaign vs those baselines.
-6. Ablations per the table in section 1.
-7. Judge bake-off (PubMed, 500 stratified abstracts, 4 models, positive-class
+3. ~~Re-cost the baselines in entities~~ **done 2026-11-29**, open question 4.
+4. **Fix the opening** — the one lever with measured headroom (section 7):
+   seed gen0 with the question text, and consider widening the population.
+   Nothing else is worth running until the campaign opens at the baseline.
+5. Settle open questions 1 and 2; pick and freeze the 100-query set.
+6. Regenerate BM25 / dense / RRF baselines on that set (free).
+7. Main campaign vs those baselines.
+8. Ablations per the table in section 1.
+9. Judge bake-off (PubMed, 500 stratified abstracts, 4 models, positive-class
    scoring) and the believed-vs-actual run.
 
 ---
@@ -257,5 +268,66 @@ the plumbing is proven: search, judge, ledger, amplify, elites, logging.
 | **Lane C total** | **~$25** |
 
 That is most of what is left, so Arnav's and Sid's paid runs come out of the same
-pool. Revisit after the breeder test: if Haiku holds up, the main campaign drops
-from ~$8 to ~$0.50 and a 900-query run comes back in range at ~$4.40.
+pool.
+
+**Actuals to 2026-11-29: $1.6459 spent**, against ~$2 budgeted for the breeder
+test alone — the bake-off came in at $1.3546 for four arms and the gen0 probe at
+$0.2913. Sonnet is 15.9x Haiku per campaign, so the main campaign at 100 queries
+is ~$6.64, not ~$8. **~$28.35 remains.**
+
+---
+
+## 7. Where the method actually stands on TRQA (2026-11-29)
+
+**Against RRF, correctly costed, evolution does not win at any budget.** Paired
+over the 20 bake-off queries (`eval/RESULTS_trqa_baseline_check.md`):
+
+```
+budget      RRF      evo      diff   evo wins   RRF wins   ties   sign p
+   100   0.3586   0.2101   -0.1485          3         16      1   0.0044
+   200   0.5029   0.4028   -0.1001          5         12      3   0.1435
+   300   0.5941   0.5958   +0.0017          8         10      2   0.8145
+   500   0.7571   0.7462   -0.0108          8          7      5   1.0000
+  1000   0.8648   0.8660   +0.0011          3          6     11   0.5078
+```
+
+At k=1,000 the mean favours us by 0.0011 while the paired count favours RRF 6-3.
+There is no advantage to report.
+
+### Diagnosis, from the logs of 20 Sonnet campaigns (20,000 judgments)
+
+1. **The opening is the wound.** k=100 happens before any breeding, so it measures
+   gen0 alone. Haiku gen0 scored 0.043 there; Sonnet's own gen0 scored 0.174;
+   RRF opens at 0.251. Letting Sonnet write gen0 is a 4x improvement and still
+   short of the baseline's single move.
+2. **Yield collapses after two generations.** Finds per 100 judged by generation:
+   3.88, 3.44, 1.65, 1.18, 0.46, 0.45, 0.22, then **0.00 from generation 7 on**.
+   Generations 0-1 produce 67% of all finds from 31% of the budget.
+3. **Every campaign converges.** 20 of 20 hit an exhausted generation, and
+   **31.6% of all judgments are spent after the last generation that found
+   anything.** Worst case: last find in generation 1, then 775 dead judgments.
+4. **Branch economics**, finds per 100: bm25 1.96, embedding 1.61, **exact 1.18**
+   for 22% of the budget. Amplify 2.08, slightly above the search average.
+5. **We win where retrieval is hard and lose where it is easy.** Of the 6 losses
+   to RRF, 4 are queries where RRF already scores >=0.88 — the question alone
+   nearly solves them and our paraphrases are each worse than the question.
+
+### What follows
+
+- **More generations is ruled out** — yield is zero by generation 7 and every
+  campaign already exhausts.
+- **More queries per branch is the indicated lever**: the failure is diversity,
+  not depth, and late generations are measurably worthless.
+- **Random immigrants** (open question 2) now have evidence behind them rather
+  than a hypothesis: they are the direct answer to 31.6% post-convergence waste.
+- **Seeding gen0 with the question text** is untested and is the largest
+  predicted lever — it starts the campaign *at* the baseline instead of 15 points
+  below it, reads no label, and costs nothing. It also distinguishes "bad start"
+  from "the loop adds nothing", which is currently unresolved.
+
+### Latent bug, not the cause
+
+`BRANCH_PLAN` in `run_campaign.py` is used only for its *length*; the breeder
+picks its own branches. 4 of 20 gen0 populations came out `exact:3` rather than
+2/2/2. Worth fixing, but those 4 include both the worst loser and the biggest
+winner, so it explains nothing.
