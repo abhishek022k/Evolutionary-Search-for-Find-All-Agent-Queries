@@ -87,3 +87,73 @@ Not yet done, and it should be tested before any headline campaign:
 Reproduce:
 `scripts/trqa/baseline_by_entity.py <index> <queries> <qrels> 8000`
 `scripts/trqa/analyse_runs.py <haiku_run> <sonnet_run>`
+
+---
+
+## Against RRF, the honest baseline — paired, same 20 queries
+
+`scripts/trqa/baseline_rrf_by_entity.py` fuses BM25 and dense on the **passage**
+ranking (RRF, k0=60), then dedupes to entities, so every arm below spends the same
+currency the campaign spends.
+
+```
+entities      BM25     DENSE       RRF   evolution
+     100     33.58     25.04     35.86       21.01
+     200     49.88     43.86     50.29       40.28
+     300     61.17     50.67     59.41       59.58
+     500     72.82     67.07     75.71       74.62
+    1000     82.27     77.66     86.48       86.60
+```
+
+BM25 at 1,000 reproduces the head-to-head figure above (82.27) through an
+independent code path, so the two measurements agree.
+
+Paired sign test and exact Wilcoxon, evolution vs RRF:
+
+```
+budget      RRF      evo      diff   evo wins   RRF wins   ties   sign p   wilcox
+   100   0.3586   0.2101   -0.1485          3         16      1   0.0044   0.0112
+   200   0.5029   0.4028   -0.1001          5         12      3   0.1435   0.0816
+   300   0.5941   0.5958   +0.0017          8         10      2   0.8145   0.8738
+   500   0.7571   0.7462   -0.0108          8          7      5   1.0000   0.8903
+  1000   0.8648   0.8660   +0.0011          3          6     11   0.5078   1.0000
+```
+
+### The finding
+
+**Evolutionary search, as currently implemented on TRQA, does not beat RRF at any
+budget.** It is significantly *worse* at k=100 (-14.9 points, p=0.0044) and
+statistically indistinguishable from k=300 onward.
+
+The k=1,000 row deserves care: the mean favours evolution by +0.0011, but the
+paired count favours RRF **6 to 3** with 11 ties. The mean is not evidence of an
+advantage; there is no advantage to report.
+
+Note this is a sharper result than the BM25 comparison above, because RRF is
+stronger than BM25 at every budget. The +4.3 points evolution showed against BM25
+at k=1,000 is +0.1 against the baseline we are actually obliged to beat.
+
+### What it does and does not say
+
+It does **not** say the method fails in general — SEC and PubMed are separate
+collections with hand-written gen0 and are unaffected by this page. It says that
+on TRQA, with breeder-written gen0, the loop spends its budget recovering from a
+15-point opening deficit and arrives at parity.
+
+### The experiment that separates the two explanations
+
+Two readings fit the curve equally well right now:
+
+- **(a) Bad start.** gen0 is 14.9 points behind RRF; the loop recovers it and
+  would add real value from a fair start.
+- **(b) No value.** The loop adds nothing over RRF, and the apparent recovery is
+  just more entities examined under diminishing returns.
+
+**Seeding gen0 with the question text distinguishes them.** That makes the
+campaign open *at* the RRF baseline rather than 15 points below it — the question
+is what a real agent is handed, so it reads no label and breaks no leakage rule.
+Under (a) the campaign should then finish above RRF; under (b) it should finish on
+top of it. Either outcome is reportable, and the second is a legitimate negative
+result rather than a failure to have run the experiment.
+
+Cost: one code change, then ~$0.66 to re-run the same 20 queries with Sonnet.
