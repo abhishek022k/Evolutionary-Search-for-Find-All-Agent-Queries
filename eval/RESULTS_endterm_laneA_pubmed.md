@@ -67,10 +67,16 @@ Brackets: papers found, min-max over the 3 seeds.
    (528-531 vs 500-507, seed ranges do not overlap); the other three are within the seed
    spread. On PubMed with Haiku we cannot claim that population + novelty selection is
    what makes evolution work.
-4. **Why: fresh queries beat deeper pages of old ones.** Evolution spends **45%** of its
-   search judgments continuing survivors down their rankings; the 3-per-call rewriter
-   never repeats a query and spends **91%** on fresh ones. This fits Sid's finding that
-   slot efficiency is not the limit — which abstracts a query reaches is.
+4. **Why is not settled — and it is not survivor depth.** Evolution spends 45% of its
+   search judgments continuing survivors; the 3-per-call rewriter never repeats a query
+   (91% fresh). But inside evolution, kept and fresh queries find about the same per
+   judgment in every generation band (e.g. `antibacterials` gens 1-9: 0.54 vs 0.50; gens
+   20+: 0.10 vs 0.12), so deepening is not what costs it. Per judgment, the two arms'
+   search yields are within ~0.03 at every stage; the rewriter is slightly ahead between
+   1,000 and 2,000 judgments. Amplify takes 17-18% of evolution's judgments against
+   10-12% for the rewriter, at similar yield. The gap (+2.1 mean) is small and its cause
+   is open. *(Corrected 2026-11-29: an earlier version of this item claimed fresh queries
+   beat deeper pages; the kept-vs-fresh yields above contradict that.)*
 5. **More LLM calls buy recall.** Rewriter 25 has the best mean (88.0) and is best on 3
    of 4 questions (on water it is 6 papers behind the 3-per-call rewriter), at ~10x
    evolution's calls and ~17x its cost. The fair axis is calls or dollars, not only
@@ -115,8 +121,10 @@ spend passes `--max-dollars`. Each run's `run_meta.json` and `summary.json` are 
 
 ## Open — suggested next
 
-- **Is it breadth?** Evolution with less of the budget on survivors: P=12 (already in
-  the plan) or survivors judged shallower. ~$0.30 on Haiku.
+- **Every arm stagnates the same way:** search yield falls from ~0.33 per judgment
+  (first 1,000) to 0.02-0.05 (last 1,000) on three questions, where 91-96% is already
+  found. Only `antibacterials` has room (~550 left, late yield 0.10-0.16), so test new
+  loop ideas there first.
 - **Does it hold with Sonnet?** 3-per-call rewriter vs evolution on 2 questions, 1 seed,
   next to Sid's runs: ~$1.5.
 - SEC and TRQA columns of T1 still to do for Lane A; ReAct baseline not built.
