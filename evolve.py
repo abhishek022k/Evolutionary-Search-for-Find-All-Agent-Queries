@@ -129,6 +129,10 @@ class EvolutionRun:
         self._bg_phrase_df = None
         self._bg_docs = 0
         self.generations = []
+        # dedup_queries: every (branch, query) ever run or offered, so none runs twice.
+        self.dedup = bool(cfg.get("dedup_queries"))
+        self._tried = {}
+        self.children_rejected = Counter()
         self._query_log = open(os.path.join(log_dir, "queries.jsonl"), "x")
         self._generation_log = open(os.path.join(log_dir, "generations.jsonl"), "x")
 
@@ -474,13 +478,41 @@ class EvolutionRun:
 
         rejected = [f for f in self.ledger.rejected()]
         self.rng.shuffle(rejected)
-        return {
+        context = {
             "question": self.question,
             "elites": summarize(elites),
             "dropped": summarize(dropped),
             "found_excerpts": self._excerpts(found_this_gen or self.ledger.found(), 6),
             "rejected_excerpts": self._excerpts(rejected, 3),
         }
+        if self.dedup:
+            context["tried"] = list(self._tried.values())
+        return context
+
+    def _fresh_children(self, context, n):
+        """dedup_queries: ask for twice as many children as there are slots, and give a
+        slot only to one never run before whose search still shows an unjudged filing.
+        Judged filings never become unjudged, so a child rejected here stays useless."""
+        picked = []
+        for breeder in (self.breeder, self._filler()):
+            want = n - len(picked)
+            if want <= 0:
+                break
+            context["tried"] = list(self._tried.values())
+            for child in breeder.breed(context, 2 * want):
+                key = (child["branch"], child["query"].lower().strip())
+                if key in self._tried:
+                    self.children_rejected["repeat"] += 1
+                    continue
+                self._tried[key] = (child["branch"], child["query"])
+                hits = self.engine.search(child["branch"], child["query"], self.cfg["search_k"])
+                if not self.ledger.top_unjudged(hits, 1):
+                    self.children_rejected["nothing_new"] += 1
+                    continue
+                picked.append(child)
+                if len(picked) == n:
+                    break
+        return picked
 
     # -- the driver ---------------------------------------------------------
 
@@ -493,6 +525,9 @@ class EvolutionRun:
 
         for generation in range(max_generations):
             started = self.judge.used
+            if self.dedup:
+                for q in population:
+                    self._tried.setdefault((q.branch, q.text.lower().strip()), (q.branch, q.text))
             results = {}
             amp = self.new_amplify_result(generation, 0)
             try:
@@ -545,9 +580,12 @@ class EvolutionRun:
 
             n_new = size - len(elites)
             context = self.build_context(elites, dropped, results, found_now)
-            children = self.breeder.breed(context, n_new) if n_new else []
-            if len(children) < n_new:  # keep the population size stable
-                children += self._filler().breed(context, n_new - len(children))
+            if self.dedup:
+                children = self._fresh_children(context, n_new)
+            else:
+                children = self.breeder.breed(context, n_new) if n_new else []
+                if len(children) < n_new:  # keep the population size stable
+                    children += self._filler().breed(context, n_new - len(children))
             new_queries = []
             for child in children[:n_new]:
                 counter += 1

@@ -245,3 +245,39 @@ evo Sonnet       3.4    9.4   18.7   34.3   53.3   58.9   62.4   67.6   4,000
    contribution is keeping the search alive, not better queries. n=1: do not generalise.
 4. Yield by branch (finds per 100 judged): exact 62.2, embedding 29.9, bm25 28.1,
    amplify 27.1.
+
+## Step 1 of the loop rewrite — `dedup_queries` (free, stub)
+
+Run 2026-11-29. Switch: `--dedup-queries` / config `dedup_queries` (default **off**;
+off reproduces `stub4k_meta_off_water_pollutants` judgment-for-judgment, checked).
+
+**Why.** Logs of the existing runs showed slots wasted on repeats. Sonnet: 13 of 90 bred
+queries repeated one already run, and 19 of 157 query slots judged nothing. Stub: 182 of
+189 bred queries were repeats — the real cause of the stub stall.
+
+**What it does.** The loop remembers every (branch, query) it has run or been offered.
+It asks the breeder for twice as many children as there are open slots, and seats only
+those never run before whose search still shows an unjudged abstract. The breeder
+prompt lists every query already run. With the history present, the stub borrows a word
+(bm25, embedding) or a two-word phrase (exact) from the relevant excerpts when rotation
+would repeat.
+
+**Result, stub, budget 4,000, mean recall % over the 4 questions:**
+
+| arm | 500 | 1,000 | 2,000 | 2,500 | 3,000 | 4,000 |
+|---|---:|---:|---:|---:|---:|---:|
+| RRF gen0 | 31.4 | 45.8 | 60.7 | 65.1 | 68.3 | 72.9 |
+| stub, old | 30.7 | 49.5 | 68.2 | 72.0 | 75.4 | 79.1 |
+| stub + dedup | 30.0 | 46.8 | 67.4 | 71.7 | 74.4 | 79.6 |
+
+Per question at 4,000: water 86.8 → 87.4, susceptibility 77.9 → 83.1, antibacterials
+64.3 → 63.9, combination 87.6 → 83.8.
+
+1. **The stall is gone.** All four runs spend the full 4,000; query slots that judged
+   nothing fall from 334 of 837 to 20 of 597 (the 20 are elites that ran dry).
+2. **Recall is neutral** (−2.7 to +0.5 points on the mean). The stub's forced-new
+   queries yield only 11.6 per 100, about what its old copies did (12.0), so the stub
+   has nothing better to put in the freed slots. The stub cannot say whether a real
+   breeder gains; for Sonnet the gain would be the ~12% of slots that sat empty.
+3. **What it buys us:** free stub comparisons are now valid to 4,000, and the next step
+   (spending judgments where they work) is compared against `stub + dedup`.

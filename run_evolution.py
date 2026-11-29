@@ -84,6 +84,8 @@ def main():
     p.add_argument("--elites-per-branch", type=int, help="Override elites_per_branch.")
     p.add_argument("--metadata-amplify", action="store_true",
                    help="Component: amplify also from metadata (PubMed MeSH), key hidden.")
+    p.add_argument("--dedup-queries", action="store_true",
+                   help="Component: never run a query twice, never seat one with nothing new.")
     p.add_argument("--run-id")
     args = p.parse_args()
 
@@ -106,6 +108,8 @@ def main():
             cfg[key] = v
     if args.metadata_amplify:
         cfg["metadata_amplify"] = True
+    if args.dedup_queries:
+        cfg["dedup_queries"] = True
     labels_path = args.labels or cfg["labels_path"]
     question = args.question or cfg["question_id"]
     if not labels_path or not question:
@@ -182,6 +186,8 @@ def main():
         "breeding_cost": cost.summary(),
         "breeder_fallbacks": getattr(breeder, "fallbacks_used", 0),
     }
+    if run.dedup:
+        summary["children_rejected"] = dict(run.children_rejected)
     with open(os.path.join(log_dir, "summary.json"), "w") as f:
         json.dump(summary, f, indent=2)
 

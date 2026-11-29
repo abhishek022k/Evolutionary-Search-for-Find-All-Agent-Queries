@@ -11,6 +11,8 @@ or not relevant. That keeps the loop honest: nothing it writes can encode knowle
 of the answer key.
 """
 import json
+import random
+import re
 
 BRANCHES = ("bm25", "embedding", "exact")
 
@@ -109,6 +111,11 @@ def build_prompt(context, n, words=SEC):
                      f"wording {w['authors']} use, then search for wordings we have NOT tried:\n"
                      + "\n".join(lines) + "\n")
 
+    if context.get("tried"):
+        lines = [f"  [{b}] {q!r}" for b, q in context["tried"]]
+        parts.append("EVERY QUERY ALREADY RUN (a repeat is discarded unrun, so never repeat "
+                     "one):\n" + "\n".join(lines) + "\n")
+
     if context["rejected_excerpts"]:
         lines = [f"  - ...{t}..." for t in context["rejected_excerpts"]]
         parts.append(f"EXCERPTS FROM {w['DOCS']} THAT WERE RETRIEVED BUT NOT RELEVANT. Steer away\n"
@@ -160,6 +167,12 @@ class StubBreeder:
 
     def breed(self, context, n):
         self.calls += 1
+        out = self._rotations(context, n)
+        if context.get("tried") is not None:
+            return self._fresh(context, out, n)
+        return _clean(out, n)
+
+    def _rotations(self, context, n):
         pool = context["elites"] or context["dropped"]
         out = []
         for i in range(n):
@@ -176,7 +189,34 @@ class StubBreeder:
                 text = " ".join(text.split()[:3])
             out.append({"branch": branch, "query": text,
                         "rationale": f"stub mutation {self.calls}.{i}"})
-        return _clean(out, n)
+        return out
+
+    def _fresh(self, context, out, n):
+        """Only when the run passes its query history (dedup_queries). Rotation alone
+        collapses onto queries already run, so a repeat borrows a word (bm25, embedding)
+        or a two-word phrase (exact) from the relevant excerpts until it is new."""
+        seen = {(b, q.lower().strip()) for b, q in context["tried"]}
+        tokens = re.findall(r"[a-z][a-z-]+", " ".join(context["found_excerpts"]).lower())
+        words = list(dict.fromkeys(t for t in tokens if len(t) > 3))
+        pairs = list(dict.fromkeys(f"{a} {b}" for a, b in zip(tokens, tokens[1:])
+                                   if len(a) > 3 and len(b) > 3))
+        rng = random.Random(self.seed * 100003 + self.calls)
+        rng.shuffle(words)
+        rng.shuffle(pairs)
+        fresh = []
+        for q in out:
+            branch, text = q["branch"], q["query"]
+            extra = iter(pairs if branch == "exact" else words)
+            while (branch, text.lower().strip()) in seen:
+                more = next(extra, None)
+                if more is None:
+                    break
+                text = more if branch == "exact" else " ".join(q["query"].split()[:7] + [more])
+            if (branch, text.lower().strip()) in seen:
+                continue
+            seen.add((branch, text.lower().strip()))
+            fresh.append({**q, "query": text})
+        return _clean(fresh, n)
 
 
 class LLMBreeder:

@@ -335,7 +335,40 @@ def main():
     ok &= check("a run logs the metadata terms amplify used",
                 any(a.get("metadata_terms") for a in amps))
 
-    for path in (tmp, tmp2, tmp3, tmp4):
+    # dedup_queries: no query runs twice, and the default path is untouched
+    print("dedup queries")
+    ctx = {"question": "q", "elites": [{"branch": "bm25", "query": "home demand",
+                                         "new_found": 3, "judgments_spent": 10}],
+           "dropped": [], "found_excerpts": ["outdoor bicycle hobby demand surge"],
+           "rejected_excerpts": []}
+    stub_out = StubBreeder(seed=1).breed(ctx, 6)
+    tried = [(c["branch"], c["query"]) for c in stub_out]
+    fresh = StubBreeder(seed=1).breed({**ctx, "tried": tried}, 6)
+    ok &= check("stub given the history never repeats it",
+                fresh and not {(c["branch"], c["query"].lower()) for c in fresh}
+                & {(b, q.lower()) for b, q in tried}, str(fresh))
+    ok &= check("no history, no tried section in the prompt",
+                "ALREADY RUN" not in build_prompt(ctx, 3)
+                and "ALREADY RUN" in build_prompt({**ctx, "tried": tried}, 3))
+    tmp5 = fresh_dir()
+    engine, labels, cfg, gen0 = make_setup()
+    cfg["dedup_queries"] = True
+    run = EvolutionRun(engine, labels, engine.filing_ids, cfg, StubBreeder(seed=1),
+                       tmp5, 300, "test question", seed=7, verbose=False)
+    try:
+        run.run(gen0)
+    finally:
+        run.finish()
+    born = {}
+    for line in open(os.path.join(tmp5, "queries.jsonl")):
+        r = json.loads(line)
+        if r["branch"] != "amplify":
+            born.setdefault((r["branch"], r["query"].lower()), set()).add(r["query_id"])
+    ok &= check("with dedup on, each query text runs under one id only",
+                all(len(ids) == 1 for ids in born.values()),
+                str([k for k, v in born.items() if len(v) > 1]))
+
+    for path in (tmp, tmp2, tmp3, tmp4, tmp5):
         shutil.rmtree(path, ignore_errors=True)
     print("\nALL PASS" if ok else "\nFAILURES ABOVE")
     return 0 if ok else 1
