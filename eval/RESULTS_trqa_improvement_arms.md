@@ -280,3 +280,50 @@ captured nearly all of that gain on its own: 82.4% of its judgments were already
 The lesson generalises past this arm: a strong *observational* correlation
 between a feature and relevance does not imply headroom, because the existing
 mechanism may already be exploiting it.
+
+---
+
+## Arm J1 — front-loaded generation schedule (2026-11-29)
+
+`judge_depth` is inherited from SEC and applied flat: every generation gets
+`judge_depth x population` = 150 judgments. Measured on a budget-1,000 consensus
+run, that is the wrong shape -- generation 0 pays 7x generation 2, and even its
+101-150 band beats anything from generation 2 on.
+
+The marginal comparison cuts both ways, so a single flat depth cannot be right:
+
+```
+gen 0 tail (3.20%)  vs  gen 1 head (4.90%)   -> re-breed wins, cut gen 0 short
+gen 1 tail (1.80%)  vs  gen 2 head (1.20%)   -> go deeper
+gen 2 tail (1.00%)  vs  gen 3 head (0.70%)   -> go deeper
+```
+
+Schedule tested: `[100, 200, 200, 150, 150, 150]`.
+
+```
+budget     flat       J1     diff   J wins  ctl  ties   sign p
+   100   0.4074   0.4074  +0.0000       0    0    20   1.0000
+   200   0.5827   0.6255  +0.0427      10    4     6   0.1796
+   400   0.7811   0.7970  +0.0159       8    6     6   0.7905
+   600   0.8760   0.8700  -0.0060       4    2    14   0.6875
+   800   0.9064   0.8955  -0.0109       2    3    15   1.0000
+  1000   0.9229   0.9206  -0.0023       3    4    13   1.0000
+```
+
+**Null overall, but it decomposes.** The schedule had two halves and they cancel:
+
+* **"Cut generation 0 at 100"** came from measurement. This is the early gain,
+  +0.0427 at k=200 (10-4).
+* **"Let generations 1-2 run to 200"** came from an extrapolation, flagged as
+  untested before the run because every previous run capped at 150. **Now
+  measured: that band pays 1.10%**, against the ~1.7% extrapolated, and worse
+  than generation 2's head at 1.20%. The second half was wrong.
+
+The refinement is to keep the measured half and drop the extrapolated one:
+`[100, 150, 150, ...]`. Untested.
+
+Run was clean -- 20 campaigns, zero breeder fallbacks, $1.0217. An earlier
+attempt died partway when the shared Anthropic account ran out of credit and the
+loop silently fell back to stub mutations; that partial run is quarantined as
+`n20_J_schedule_CONTAMINATED_stub_fallback`. Left alone it would have finished
+and written a normal-looking summary measuring the stub breeder.
