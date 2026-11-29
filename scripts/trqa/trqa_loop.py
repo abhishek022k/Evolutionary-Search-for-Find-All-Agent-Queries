@@ -86,9 +86,22 @@ def build_gen0_prompt(context, words):
         lines = [f"  [{b}] the question text, verbatim" for b in context["seeded"]]
         parts.append("ALREADY BEING ISSUED, so do not restate the question:\n"
                      + "\n".join(lines) + "\n")
-    want = ", ".join(f"{c} for {b}" for b, c in quota.items() if c)
+    if context.get("free_branch"):
+        # free_branch_choice: the model owns the mix, including dropping a branch.
+        # Worth testing because `exact` takes ~34% of queries whether or not a quota
+        # asks it to, while earning 1.18 finds per 100 against bm25's 1.96. Under
+        # fusion a branch no longer burns a fixed share of the budget -- it
+        # contributes a ranking to the consensus -- so the question is whether its
+        # vote helps or adds noise.
+        head = (f"Write exactly {n} opening queries. The branch mix is entirely "
+                f"yours: use any combination, including none of a branch, if you "
+                f"judge it will not reach these {w['docs']}.\n\n")
+    else:
+        want = ", ".join(f"{c} for {b}" for b, c in quota.items() if c)
+        head = (f"Write exactly {n} opening queries, using exactly this branch mix: "
+                f"{want}.\n\n")
     parts.append(
-        f"Write exactly {n} opening queries, using exactly this branch mix: {want}.\n\n"
+        head +
         f"This question bundles SEVERAL CONSTRAINTS. A {w['doc']} is relevant only if\n"
         f"it satisfies all of them, but a query expressing all of them at once\n"
         f"retrieves almost nothing, and {n} paraphrases of the whole question all\n"
@@ -135,7 +148,13 @@ def build_breed_prompt(context, n, words):
         pr = context["progress"]
         extra.append(f"PROGRESS: {pr['found']} relevant {w['docs']} found so far. "
                      f"{pr['budget_left']} of {pr['budget']} judgments remain.\n")
-    if context.get("branch_quota"):
+    if context.get("free_branch"):
+        # The shared prompt says "Spread them across branches", which nudges towards
+        # using all three. Supersede it so the model can concentrate or drop one.
+        extra.append("BRANCH MIX IS YOURS. Ignore any earlier suggestion to spread "
+                     "queries across branches: use whatever mix the yields above "
+                     "justify, including none of a branch.")
+    elif context.get("branch_quota"):
         quota = context["branch_quota"]
         want = ", ".join(f"{c} for {b}" for b, c in quota.items() if c)
         extra.append(f"Use exactly this branch mix: {want}.")
@@ -289,6 +308,8 @@ class TrqaEvolutionRun(EvolutionRun):
 
     def build_context(self, elites, dropped, results, found_this_gen):
         context = super().build_context(elites, dropped, results, found_this_gen)
+        if self.cfg.get("free_branch_choice"):
+            context["free_branch"] = True
         if not self.cfg.get("prompt_progress"):
             return context
         for q in list(elites) + list(dropped):
