@@ -171,3 +171,39 @@ stub runs stopped at the 40-generation cap (2,965 and 3,886 judgments).
 Reproduce: `baseline.py --config collections/pubmed/config.json --question <q> --gen0
 collections/pubmed/gen0_<q>.json`; the question-text arm uses a two-row gen0 with the
 config's question on bm25 and embedding.
+
+### Where the lead comes from — amplify off (`--amplify-cap 0`)
+
+Same stub runs with amplify switched off, so only the population loop remains (elites
+re-run deeper into their rankings, stub children). Free.
+
+```
+mean recall %       100    250    500   1000   2000   3000   4000
+RRF gen0            9.6   20.1   31.4   45.8   60.7   68.3   72.9
+evo no-amplify      7.7   18.0   30.6   48.5   64.6   72.3   74.7
+evo stub            7.7   18.8   30.7   49.5   68.2   75.4   79.1
+```
+
+Lead over RRF gen0 at budget 2,000 (every run reached 2,000, so this is the clean point):
+
+```
+question                 with amplify   without amplify
+water_pollutants              +4.5            -1.2
+susceptibility_testing        +1.7            -4.6
+antibacterials               +11.7           +12.0
+combination_chemo            +12.0            +9.5
+mean                          +7.5            +3.9
+```
+
+1. **About half the mean lead at 2,000 is amplify** (+7.5 → +3.9), i.e. relevance
+   feedback from confirmed finds.
+2. **It splits by question.** On `water_pollutants` and `susceptibility_testing` the
+   whole lead is amplify: without it the loop is at or below RRF. On `antibacterials`
+   and `combination_chemo` the population loop alone holds almost all of it.
+3. **Consequence for Lane A.** An adaptive baseline with relevance feedback could match
+   evolution on the first two questions; it would have to match the population loop's
+   gain on the other two as well.
+
+**Caveat.** At 4,000, three of four no-amplify runs hit the 40-generation cap first
+(2,538-3,577 judgments; without amplify a generation spends ~150, and stub queries run
+dry), so their 4,000 figures are understated. Use the 2,000 column.
