@@ -24,6 +24,7 @@ recorded as such in LANE_C.md and must be stated in the report.
       --queries 10 --stub --budget 200
 """
 import argparse
+import collections
 import json
 import os
 import random
@@ -41,7 +42,21 @@ from judge import CostTracker                                      # noqa: E402
 from breeder import make_breeder                                   # noqa: E402
 from run_evolution import git_commit, load_env                     # noqa: E402
 
-BRANCH_PLAN = ("bm25", "bm25", "embedding", "embedding", "exact", "exact")
+DEFAULT_BRANCH_QUOTA = {"bm25": 2, "embedding": 2, "exact": 2}
+
+
+def branch_quota(cfg):
+    """Per-branch gen0 counts. Overridable so the mix itself can be ablated.
+
+    This used to be a BRANCH_PLAN tuple that was only ever read for its LENGTH --
+    the branch on each query came from the breeder, not the plan, so the name
+    promised an allocation nothing enforced. Measured consequence: 4 of 20 TRQA
+    gen0 populations came back 3 exact / 2 bm25 / 1 embedding, and `exact` is the
+    weakest branch we have (1.18 finds per 100 judged against bm25's 1.96).
+    """
+    q = dict(DEFAULT_BRANCH_QUOTA)
+    q.update(cfg.get("gen0_branch_quota") or {})
+    return {b: int(c) for b, c in q.items() if int(c) > 0}
 
 
 def stub_gen0(question):
@@ -54,7 +69,8 @@ def stub_gen0(question):
     content = [w for w in words if len(w) > 3]
     pairs = [" ".join(content[i:i + 2]) for i in range(0, max(len(content) - 1, 1), 2)]
     out = []
-    for i, branch in enumerate(BRANCH_PLAN):
+    plan = [b for b, c in DEFAULT_BRANCH_QUOTA.items() for _ in range(c)]
+    for i, branch in enumerate(plan):
         if branch == "exact":
             text = pairs[i % len(pairs)] if pairs else question[:20]
         elif branch == "bm25":
@@ -65,17 +81,25 @@ def stub_gen0(question):
     return out
 
 
-def breeder_gen0(breeder, question):
-    """Ask the breeder for the opening population, from the question text alone."""
+def breeder_gen0(breeder, question, quota):
+    """Ask the breeder for the opening population, from the question text alone.
+
+    The quota is passed into the prompt rather than applied afterwards: the branch
+    determines how the query text must be written (`exact` wants 2-3 words, the
+    embedding branch wants a sentence), so a query cannot be moved between branches
+    once written. A deviation is reported by the caller, never silently repaired.
+    """
+    n = sum(quota.values())
     context = {"question": question, "found_excerpts": [], "missed_excerpts": [],
                "rejected_excerpts": [], "elites": [], "dropped": [], "generation": 0,
-               "branch_notes": "", "examples": [], "found": 0, "budget_left": 0}
-    queries = breeder.breed(context, len(BRANCH_PLAN))
+               "branch_notes": "", "examples": [], "found": 0, "budget_left": 0,
+               "branch_quota": quota}
+    queries = breeder.breed(context, n)
     return [{"query_id": f"g0-{i+1}", "branch": q["branch"], "query": q["query"]}
             for i, q in enumerate(queries)]
 
 
-def load_or_make_gen0(args, breeder, qid, question):
+def load_or_make_gen0(args, breeder, qid, question, quota):
     """gen0 for one query, reused across arms when --gen0-dir is given.
 
     Both arms of an ablation have to open from the same queries. If each arm let its
@@ -86,7 +110,12 @@ def load_or_make_gen0(args, breeder, qid, question):
     cached = os.path.join(args.gen0_dir, f"{qid}.json") if args.gen0_dir else None
     if cached and os.path.exists(cached):
         return json.load(open(cached))
-    gen0 = stub_gen0(question) if args.stub else breeder_gen0(breeder, question)
+    gen0 = stub_gen0(question) if args.stub else breeder_gen0(breeder, question, quota)
+    got = collections.Counter(q["branch"] for q in gen0)
+    if not args.stub and got != collections.Counter(quota):
+        # Loud, not repaired: the text is written for the branch it came back on.
+        print(f"    WARNING {qid}: gen0 branch mix {dict(got)} != requested {quota}",
+              flush=True)
     if cached:
         json.dump(gen0, open(cached, "w"), indent=2)
     return gen0
@@ -174,6 +203,8 @@ def main():
 
     cost = CostTracker()
     breeder = make_breeder(cfg, cost, stub=args.stub)
+    quota = branch_quota(cfg)
+    print(f"gen0 branch quota {quota}", flush=True)
     rows = []
     for n, qid in enumerate(qids, 1):
         question, relevant = questions[qid], key[qid]
@@ -184,7 +215,7 @@ def main():
             print(f"  [{n}/{len(qids)}] {qid}  (resumed)", flush=True)
             continue
         labels = {e: (e in relevant) for e in entities}
-        gen0 = load_or_make_gen0(args, breeder, qid, question)
+        gen0 = load_or_make_gen0(args, breeder, qid, question, quota)
         os.makedirs(log_dir, exist_ok=True)
         json.dump(gen0, open(os.path.join(log_dir, "gen0.json"), "w"), indent=2)
 

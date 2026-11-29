@@ -114,10 +114,23 @@ def build_prompt(context, n, words=SEC):
         parts.append(f"EXCERPTS FROM {w['DOCS']} THAT WERE RETRIEVED BUT NOT RELEVANT. Steer away\n"
                      "from this kind of material:\n" + "\n".join(lines) + "\n")
 
-    parts.append(
-        f"Write exactly {n} NEW queries that aim at relevant {w['docs']} the queries above "
-        f"would not reach. Spread them across branches. Each needs a one-line rationale "
-        f"naming what it reaches that the previous queries did not.")
+    quota = context.get("branch_quota")
+    if quota:
+        # An explicit per-branch count. "Spread them across branches" is advice the
+        # model is free to ignore, and it did: 4 of 20 TRQA gen0 populations came
+        # back 3 exact / 2 bm25 / 1 embedding. The branch decides how the text must
+        # be written, so a mix cannot be corrected after the fact -- it has to be
+        # asked for.
+        want = ", ".join(f"{c} for {b}" for b, c in quota.items() if c)
+        parts.append(
+            f"Write exactly {n} NEW queries that aim at relevant {w['docs']} the queries "
+            f"above would not reach. Use exactly this branch mix: {want}. Each needs a "
+            f"one-line rationale naming what it reaches that the previous queries did not.")
+    else:
+        parts.append(
+            f"Write exactly {n} NEW queries that aim at relevant {w['docs']} the queries above "
+            f"would not reach. Spread them across branches. Each needs a one-line rationale "
+            f"naming what it reaches that the previous queries did not.")
     return "\n".join(parts)
 
 

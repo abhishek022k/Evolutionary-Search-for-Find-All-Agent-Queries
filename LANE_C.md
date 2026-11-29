@@ -10,7 +10,7 @@ document ids and qrels stay on local disk. `collections/trqa/.gitignore` denies
 everything by default; do not weaken it.
 
 Last updated 2026-11-29 (breeder = Sonnet, gen0 included; baselines re-costed;
-evolution currently ties RRF on TRQA — see section 7).
+evolution currently ties RRF — see section 7; immigrants dropped as not viable).
 
 ---
 
@@ -46,7 +46,7 @@ might ever want to see:
 | `--fitness-mode raw` | large — population collapse | 20 |
 | `--elite-mode global` | large — an arm dies; 37.2% of the union is single-arm | 20 |
 | metadata amplify on/off | unknown; direction is what matters | 20 |
-| k-means stratified immigrants | unknown | 20 |
+| ~~k-means stratified immigrants~~ | **dropped 2026-11-29 — not viable, see §3.2** | — |
 
 If a "large" ablation comes back as a 3-point difference, that is the signal to
 spend more on *that one*, which is better than paying for precision up front.
@@ -131,13 +131,20 @@ campaign projects to $6.64 on Sonnet vs $0.42 on Haiku.
    the key and invites the obvious objection. Stratifying on category is label-free
    but there are 63 categories, so a 100-query stratified sample is ~1.6 per cell.
    **Leaning: simple random, seed 0, documented.** Settle before any campaign runs.
-2. **Random immigrants: viable on TRQA at all, and on what partition?** Uniform
-   immigrants are dead — entity density is 0.0047%, so uniform sampling yields
-   ~0.005 finds per 100 judged. Category is dead for the leakage reason above.
-   **k-means over the embedding is live and is the one to test**: cells come from
-   the vectors, not the labels, and Sid measured on PubMed that 2-5 of 40 cells hold
-   half the embedding's misses. Needs a k-means partition over 3.28M vectors built
-   first. Coordinate with Sid rather than writing a second implementation.
+2. ~~**Random immigrants: viable on TRQA?**~~ **SETTLED 2026-11-29: no.**
+   k-means partitions built at k=40/256/1024/4096 (`scripts/trqa/build_kmeans.py`).
+   Relevant entities concentrate strongly — half of an answer set sits in one cell
+   covering 3% of the collection — but **a campaign cannot exploit it**: replaying
+   real campaign logs, an immigrant targeting cells ranked on what was actually
+   found yields **~0.2 finds per 100**, against bm25 1.96 / embedding 1.61 /
+   exact 1.18 / amplify 2.08. The misses do not live near the finds.
+   A split-half estimate said 1.015 and was **7x too optimistic** — it assumed the
+   found set is a random half of the answer. Full numbers in
+   `eval/RESULTS_trqa_immigrants.md`.
+   **Generalisable finding worth reporting:** this contradicts Lane B's PubMed
+   result (2-5 of 40 cells hold half the misses) because PubMed is 130-550x denser
+   in relevant documents. Stratified immigrants scale with answer-set density and
+   fall apart below ~0.01%.
 3. **Whether to spend ~$4 replicating the breeder-model result** beyond the sign
    test. Current answer: no, cite the SEC ablation.
 4. ~~**BLOCKER:** budget and baseline k are different units.~~ **SETTLED
@@ -318,8 +325,9 @@ There is no advantage to report.
   campaign already exhausts.
 - **More queries per branch is the indicated lever**: the failure is diversity,
   not depth, and late generations are measurably worthless.
-- **Random immigrants** (open question 2) now have evidence behind them rather
-  than a hypothesis: they are the direct answer to 31.6% post-convergence waste.
+- **Random immigrants are dead** (open question 2, settled 2026-11-29): ~0.2 finds
+  per 100 against the weakest branch's 1.18. The 31.6% post-convergence waste is
+  real and still needs an answer; this is not it.
 - **Seeding gen0 with the question text** is untested and is the largest
   predicted lever — it starts the campaign *at* the baseline instead of 15 points
   below it, reads no label, and costs nothing. It also distinguishes "bad start"
