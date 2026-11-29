@@ -87,3 +87,45 @@ Caveat: 20 queries, one collection. Aggregation changes the **order entities are
 judged in**, which is exactly what sets recall at a given budget, so it must be
 re-measured inside a real campaign and not assumed to transfer from this
 retrieval-only test.
+
+---
+
+## Confirmed inside a real campaign (2026-11-29)
+
+The gain above came from a retrieval-only test. Aggregation reorders which
+entities get judged first, which is exactly what sets recall at a budget, so it
+had to be re-measured in a campaign. Same 5 queries, same cached Sonnet gen0,
+budget 1,000 — **aggregation is the only variable**. Cost $0.2653.
+
+```
+query          evo first   evo agg     delta      bm25 agg   RRF agg
+1053_TE            0.686     0.600    -0.086         0.857     0.800
+1145_DCV           0.884     0.907    +0.023         0.930     0.930
+1165_WMC           0.375     0.750    +0.375         0.000     0.375
+235_CFE            0.750     0.750     0.000         0.917     0.833
+962_Socks          0.700     0.850    +0.150         0.950     1.000
+MEAN               0.679     0.771    +0.092         0.731     0.788
+```
+
+**It transfers, and it helps us more than it helps the baseline.** Evolution gains
++0.092 where RRF gains +0.026 (0.762 -> 0.788 on these 5), because our bm25 branch
+is where aggregation pays and the baseline is half dense, which barely moves. The
+gap to RRF closes from **-0.083 to -0.017**.
+
+**We now beat BM25 (0.771 vs 0.731) and still lose to RRF (0.771 vs 0.788).**
+
+Two things not to gloss over:
+
+1. **Per query it is 1 win, 4 losses.** The mean is carried entirely by
+   `1165_WMC` (+0.375 — the premature-convergence case, which doubled and now
+   beats both baselines). A mean that rests on one query is not a result.
+2. **One query got worse**: `1053_TE`, -0.086. Reordering helps where the
+   first-passage ordering was poor and costs where it happened to be good.
+
+These 5 were selected for being our worst, so losing 4 of 5 to RRF here is
+expected and is not the headline. The headline is that the gap narrowed by 0.066
+for free, and that `962_Socks` — which regressed when Sonnet wrote its own gen0 —
+recovered.
+
+**Adopted.** `entity_aggregation: "rrf"` in `collections/trqa/config.json`.
+All baselines from here on are the aggregated ones.
