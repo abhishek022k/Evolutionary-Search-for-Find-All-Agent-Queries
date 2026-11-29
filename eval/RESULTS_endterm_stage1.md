@@ -433,3 +433,48 @@ Fixed in advance, the best single setting (k-means 1,024, top-10 cells by finds)
    cell choice; a fixed real setting gets about +0.5. Phases B and C are not worth
    building or paying for. One campaign per question, so the per-question numbers are
    noisy; the ceiling is the robust part.
+
+## Is it breadth? Evolution with no survivors (Haiku, paid)
+
+Run 2026-11-29, follow-up to Arnav's Lane A finding (`eval/RESULTS_endterm_laneA_pubmed.md`
+on `person-a-rewriter-baselines`): a rewriter writing 3 fresh queries per call ties or
+beats evolution at equal LLM calls, and evolution spends 45% of its search judgments
+deepening survivors. Test: the same default loop with `--elites-per-branch 0`, so every
+generation is 6 fresh queries and nothing is deepened. Haiku 5.5, seeds 1-3, budget
+4,000, all 4 questions, run ids `pubmed_evo0_haiku_<q>_s<seed>`. 12 runs, **$0.376**,
+30.8 calls per run (evolution 29). Comparison arms are Arnav's committed curves
+(`eval/results/t1_pubmed_curves.json`, same model, seeds, gen0, judge).
+
+Recall %, mean of 3 seeds (papers found at 4,000, min-max over seeds):
+
+| question | arm | 500 | 1,000 | 2,000 | 3,000 | 4,000 | found |
+|---|---|---:|---:|---:|---:|---:|---|
+| water_pollutants | evolution | 37.6 | 57.5 | 80.1 | 90.9 | 94.8 | 561-575 |
+| | rewriter 3/call | 38.6 | 57.7 | 83.8 | 92.7 | 96.0 | 569-576 |
+| | no survivors | 36.7 | 58.8 | 80.4 | 88.2 | 93.2 | 549-561 |
+| susceptibility_testing | evolution | 37.7 | 55.2 | 72.7 | 79.8 | 84.9 | 500-507 |
+| | rewriter 3/call | 40.5 | 58.7 | 77.4 | 85.8 | 89.5 | 528-531 |
+| | no survivors | 37.5 | 56.5 | 71.6 | 81.7 | 87.0 | 512-520 |
+| antibacterials | evolution | 17.5 | 32.3 | 52.4 | 64.2 | 69.7 | 1277-1287 |
+| | rewriter 3/call | 18.3 | 29.0 | 52.0 | 61.7 | 70.2 | 1244-1321 |
+| | no survivors | 16.1 | 28.7 | 47.1 | 59.8 | 67.8 | 1225-1284 |
+| combination_chemo | evolution | 36.3 | 53.4 | 73.0 | 81.9 | 86.9 | 381-401 |
+| | rewriter 3/call | 34.6 | 53.2 | 75.5 | 84.0 | 89.1 | 398-406 |
+| | no survivors | 33.0 | 57.3 | 74.0 | 83.1 | 88.6 | 394-409 |
+| **mean** | RRF gen0 | 31.4 | 45.8 | 60.7 | 68.3 | 72.9 | |
+| | evolution | 32.3 | 49.6 | 69.6 | 79.2 | 84.1 | |
+| | rewriter 3/call | 33.0 | 49.7 | 72.2 | 81.0 | **86.2** | |
+| | no survivors | 30.8 | 50.3 | 68.3 | 78.2 | **84.2** | |
+
+1. **Removing survivors does nothing on the mean** (84.2 vs 84.1 at 4,000; −1.3 to +0.7
+   at every budget). Spending every judgment on fresh queries is not what the 3-per-call
+   rewriter has over evolution.
+2. **Per question it cuts both ways:** survivors hurt on `susceptibility_testing`
+   (512-520 vs 500-507, seed ranges do not overlap) and help on `water_pollutants`
+   (549-561 vs 561-575) and `antibacterials`; `combination_chemo` is within spread.
+3. **What still separates the rewriter** (+2.0 over no-survivors at 4,000, clear only on
+   `susceptibility_testing` and `water_pollutants`): it judges 50 per fresh query against
+   25, and its prompt shows every query it has run with its yield, where evolution shows
+   only the last generation. Our `dedup_queries` added the tried list (without yields)
+   and did not move Sonnet recall on two questions, so depth per fresh query is the
+   stronger candidate. Untested.
