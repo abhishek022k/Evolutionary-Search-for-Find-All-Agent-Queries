@@ -9,7 +9,7 @@ online, a canary is embedded in the data, and this repo is public. Query text,
 document ids and qrels stay on local disk. `collections/trqa/.gitignore` denies
 everything by default; do not weaken it.
 
-Last updated 2026-11-28 (adapter built; breeder bake-off running).
+Last updated 2026-11-28 (adapter built; bake-off batch 1 done, no call).
 
 ---
 
@@ -95,6 +95,22 @@ Run: `bakeoff_haiku_n10` / `bakeoff_sonnet_n10`, seed 0 sample, budget 1,000,
 oracle judge, gen0 cache `collections/trqa/gen0/` (gitignored — it contains TRQA
 question-derived text).
 
+**Result (2026-11-28): the pre-registered test did not fire.** 3 Sonnet, 2 Haiku,
+**5 ties** at budget 1,000 — 3/5 non-tied, p = 1.0. Five queries saturated at
+recall 1.000 in both arms, which is the ceiling predicted in section 4b. Full
+numbers in `eval/RESULTS_trqa_breeder_bakeoff.md`. Spend $0.7054.
+
+A post-hoc budget sweep shows Sonnet ahead in the mean at every k past divergence
+and 6/6 on non-tied pairs at k=300 and k=500 (p=0.0312) — but that sweep was not
+pre-registered, the two k values are nested prefixes of the same runs, and five k
+values were examined. **Treated as a hypothesis, not a result.**
+
+**Pre-registered now, before the second batch exists:** run queries 11–20
+(`--sample-seed 0 --queries 20`, taking the 10 not already run), budget 1,000, same
+shared-gen0 protocol, and evaluate the sign test at **k = 300**. Decision: >=8/10
+non-tied wins for Sonnet (p<=0.055) adopts Sonnet; otherwise keep Haiku and cite
+the SEC ablation. Estimated spend ~$0.71.
+
 ---
 
 ## 3. Open questions, in order
@@ -114,19 +130,52 @@ question-derived text).
    first. Coordinate with Sid rather than writing a second implementation.
 3. **Whether to spend ~$4 replicating the breeder-model result** beyond the sign
    test. Current answer: no, cite the SEC ablation.
+4. **BLOCKER on the main comparison: our budget and the baseline's k are different
+   units.** `endterm_plan.md:307` settles the baseline protocol as *R@k = k
+   retrieved **passages**, scored as entity recall* — so BM25's 72.05 and RRF's
+   73.04 come from 1,000 passages, which dedupe to far fewer unique entities. A
+   campaign at budget 1,000 judges 1,000 **entities**. Comparing the two directly
+   gives us several times more examination than the baseline gets, in our favour,
+   and it is the same error `endterm_plan.md:123` warns about from the other side.
+   `scripts/trqa/repro_bm25.py` already computes both conventions (`by_pass` and
+   `by_ent`), so the equal-entity baseline costs nothing to produce. **Settle which
+   convention the headline uses before running the main campaign**, and report the
+   recall-vs-budget curve rather than one point, since the curve is free (below).
 
 ---
 
 ## 4. Order of work
 
 1. ~~Build the TRQA adapter~~ **done 2026-11-28** — see section 5.
-2. Breeder model test: 10 queries, then 10 more if not 9/10.
+2. ~~Breeder model test, batch 1~~ **done — no call, 5 ties at ceiling.**
+   Batch 2 (queries 11-20, judged at k=300) is pre-registered in section 2.
 3. Settle open questions 1 and 2; pick and freeze the 100-query set.
 4. Regenerate BM25 / dense / RRF baselines on that set.
 5. Main campaign vs those baselines.
 6. Ablations per the table in section 1.
 7. Judge bake-off (PubMed, 500 stratified abstracts, 4 models, positive-class
    scoring) and the believed-vs-actual run.
+
+---
+
+## 4b. Budget on TRQA — the ceiling, and why the curve is free
+
+Measured over all 900 queries: **answer sets are 4–50 entities, median 20, mean
+22.3**; 24% of queries have <=10 relevant entities. Budget 1,000 is therefore ~50x
+the median answer set, and in the bake-off several queries reach recall 1.000. Two
+consequences:
+
+1. **A single budget-1,000 number is a ceiling measurement** for a good fraction of
+   the set, and two breeders compared there mostly tie, where a sign test is blind.
+2. **The fix costs nothing.** The loop reads `remaining` only as a stop condition,
+   so the first k judgments of a budget-1,000 run are bit-identical to a budget-k
+   run, and `judgments.jsonl` records `seq` and `relevant` for all 1,000. **Recall
+   at every k <= 1,000 is recoverable from one run's log.** So every campaign we pay
+   for yields the whole recall-vs-budget curve, and the breeder comparison is run at
+   k = 100/200/300/500/1,000 from the same logs.
+
+This also makes the curve, not a point, the natural headline — which is the honest
+answer to open question 4 as well.
 
 ---
 
