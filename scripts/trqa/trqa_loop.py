@@ -301,6 +301,7 @@ class TrqaEvolutionRun(EvolutionRun):
         depth = self.cfg["judge_depth"]
         owner, best_rank = {}, {}
         score = collections.defaultdict(float)
+        votes = collections.Counter()
         for query in population:
             result = {"query_id": query.query_id, "branch": query.branch,
                       "query": query.text, "generation": generation,
@@ -322,12 +323,32 @@ class TrqaEvolutionRun(EvolutionRun):
                 1 for f in top_all if self.ledger.state(f) == FOUND)
             for filing_id, rank in ranks.items():
                 score[filing_id] += 1.0 / (RRF_K + rank)
+                votes[filing_id] += 1
                 if rank < best_rank.get(filing_id, float("inf")):
                     best_rank[filing_id] = rank
                     owner[filing_id] = query.query_id
 
-        allowance = depth * len(population)
+        allowance = self._allowance(generation, len(population))
         fused = sorted(score, key=lambda f: -score[f])
+
+        # min_votes: judge entities several queries agree on before any the rest.
+        #
+        # Measured over 44,000 judgments, how many queries reached an entity predicts
+        # relevance almost perfectly: 1 vote 0.05%, 2 0.36%, 3 0.93%, 4 2.13%,
+        # 5 6.45%, 6 11.13%, 7 17.00%. Yet 39.3% of search judgments still went to
+        # entities with <=2 votes, paying 0.20%, against 8.07% for >=5.
+        #
+        # Consensus scoring alone does not fix that, because RRF score is not vote
+        # count: a 2-vote entity at ranks 1 and 2 scores 1/61 + 1/62 = 0.033 and
+        # outranks a 5-vote entity sitting near rank 100 at 5/160 = 0.031.
+        #
+        # The fallback is deliberate. Requiring agreement can starve a generation --
+        # if too few entities qualify we would simply stop spending -- so qualifying
+        # entities go first in fused order and the remainder follow, still in fused
+        # order. Nothing is skipped, only reordered.
+        need = int(self.cfg.get("min_votes") or 0)
+        if need > 1:
+            fused.sort(key=lambda f: (votes[f] < need, -score[f]))
         spent = 0
         for filing_id in fused:
             if spent >= allowance:
@@ -339,6 +360,36 @@ class TrqaEvolutionRun(EvolutionRun):
                             results[owner[filing_id]])
             spent += 1
         return results
+
+    def _allowance(self, generation, size):
+        """How many judgments this generation may spend.
+
+        Default is judge_depth x population, flat for every generation. Measured on
+        a budget-1,000 consensus run, that is clearly the wrong shape -- hit rate by
+        generation and position band:
+
+                     1-50   51-100  101-150
+              gen 0  8.80%   5.60%   3.20%
+              gen 1  4.90%   1.90%   1.80%
+              gen 2  1.20%   1.20%   1.00%
+              gen 3  0.70%   0.80%   0.50%
+              gen 4+ under 1% everywhere
+
+        Generation 0 pays 7x generation 2, and even its 101-150 band beats anything
+        from generation 2 on. But the marginal comparison cuts both ways: gen 0's
+        101-150 band (3.20%) is worth LESS than re-breeding into gen 1's head
+        (4.90%), while gen 1's tail (1.80%) is worth MORE than gen 2's head (1.20%).
+        So generation 0 is currently run too deep and generations 1-2 too shallow,
+        and no single judge_depth can be right for both.
+
+        `generation_allowance` is a list indexed by generation; the last entry
+        repeats. The extrapolation this encodes -- that gen 1-2 keep paying past 150
+        -- is itself untested, since every run so far capped at 150.
+        """
+        sched = self.cfg.get("generation_allowance")
+        if not sched:
+            return self.cfg["judge_depth"] * size
+        return int(sched[min(generation, len(sched) - 1)])
 
     def select_elites(self, population, results):
         if not self.cfg.get("elite_tiebreak_recent"):

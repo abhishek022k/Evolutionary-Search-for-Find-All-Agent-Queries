@@ -242,3 +242,41 @@ k=100), the passage-vs-entity costing error (+4.1 to the baseline) and consensus
 allocation (+0.074) -- **none is a property of the evolutionary loop.** Every
 loop-specific change tested (elite retention, elite tiebreak, population size,
 branch allocation, breeder context) came back null.
+
+---
+
+## Arm I — minimum agreement threshold (2026-11-29)
+
+Agreement predicts relevance almost perfectly. Pooled over 44,000 judgments, hit
+rate by how many queries reached an entity: 1 vote 0.05%, 2 0.36%, 3 0.93%,
+4 2.13%, 5 6.45%, 6 11.13%, 7 17.00%. So `min_votes` reorders each generation's
+fused list to put entities several queries agree on first (qualifying entities in
+fused order, then the remainder in fused order -- nothing dropped, since a hard
+filter could starve a generation).
+
+```
+budget  control     armI     diff   I wins  ctl  ties   sign p
+   100   0.4074   0.4172  +0.0098       4    2    14   0.6875
+   200   0.5894   0.6045  +0.0151       8    6     6   0.7905
+   300   0.7143   0.6892  -0.0251       3    8     9   0.2266
+   400   0.8064   0.7800  -0.0264       3    8     9   0.2266
+```
+
+**Null to negative.** It worked mechanically -- judgments with >=3 votes went from
+82.4% to 99.5% -- but the hit rate *within* that pool **fell from 4.67% to
+3.76%**. Forcing more judgments into the high-agreement pool means going deeper
+into it, and the marginal >=3-vote entity is worth far less than the average one.
+
+### An error in how the opportunity was sized
+
+The motivating figure, "39.3% of search judgments go to entities with <=2 votes",
+was **pooled across three runs including the round-robin one**, where low-vote
+judgments were about half of all spending. In the consensus control alone it is
+**17.6%**. A statistic from a configuration we had already abandoned was used to
+justify an arm against the one we adopted. Consensus allocation had already
+captured nearly all of that gain on its own: 82.4% of its judgments were already
+>=3 votes before this arm touched anything.
+
+The lesson generalises past this arm: a strong *observational* correlation
+between a feature and relevance does not imply headroom, because the existing
+mechanism may already be exploiting it.
