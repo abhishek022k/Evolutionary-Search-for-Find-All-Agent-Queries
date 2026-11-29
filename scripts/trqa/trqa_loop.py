@@ -31,9 +31,11 @@ sys.path.insert(0, ROOT)
 
 from breeder import (BRANCH_GUIDE as SHARED_BRANCH_GUIDE, LLMBreeder,
                      StubBreeder, build_prompt)                     # noqa: E402
-from evolve import EvolutionRun                                     # noqa: E402
+from evolve import EvolutionRun, first_rank_per_filing             # noqa: E402
+from ledger import FOUND, REJECTED                                 # noqa: E402
 
 EXACT_CAP = 2000
+RRF_K = 60          # same constant engine.py aggregates passages with
 
 BRANCH_GUIDE = """\
 bm25       Ranks by word overlap, rare words weighted higher. Good for unusual or
@@ -186,6 +188,79 @@ class TrqaEvolutionRun(EvolutionRun):
         super().__init__(*args, **kwargs)
         self._branch_stats = {}
         self._budget = self.judge.budget if hasattr(self.judge, "budget") else None
+
+    # -- fused judgment allocation (config: fuse_population) ----------------
+
+    def run_population(self, population, generation, results):
+        """Judge the population's CONSENSUS ranking instead of each query's own top-k.
+
+        Why. The default spends the generation's allowance round-robin: every query
+        judges its own top `judge_depth` unjudged entities. An entity that four of
+        the six queries all rank highly therefore gets no more priority than one a
+        single query likes. RRF does the opposite -- it fuses two rankings and
+        judges the agreement -- and that is exactly where we still lose: at k=100,
+        which is generation 0 before any breeding, RRF scores 0.3940 against our
+        0.3336, with *two* rankings against our six. From k=200 on we are level, so
+        the remaining deficit is entirely an allocation problem at the opening, not
+        a breeding problem.
+
+        What this does. Fuse every query's entity ranking (RRF, k0=60), then judge
+        the top unjudged entities of the fused list, spending the same total
+        allowance the round-robin would have spent (`judge_depth` x population).
+
+        Credit assignment. Fitness is new finds per judgment spent *per query*, and
+        a fused list has no natural owner, so each judgment is credited to the query
+        that ranked that entity highest. Elite selection and novelty fitness keep
+        working unchanged; a query earns credit for reaching something first, which
+        is what they were measuring anyway.
+
+        `fuse_population`: false (default) | "gen0" | "all".
+        """
+        mode = self.cfg.get("fuse_population")
+        if not mode or (mode == "gen0" and generation != 0):
+            return super().run_population(population, generation, results)
+
+        depth = self.cfg["judge_depth"]
+        owner, best_rank = {}, {}
+        score = collections.defaultdict(float)
+        for query in population:
+            result = {"query_id": query.query_id, "branch": query.branch,
+                      "query": query.text, "generation": generation,
+                      "origin": query.origin, "parents": query.parents,
+                      "judgments_spent": 0, "new_found": 0, "found_ids": [],
+                      "hits": 0, "filings_reached": 0, "examined": 0,
+                      "rediscovered": 0}
+            results[query.query_id] = result
+            hits = self.engine.search(query.branch, query.text, self.cfg["search_k"])
+            result["hits"] = len(hits)
+            ranks = first_rank_per_filing(hits)
+            result["filings_reached"] = len(ranks)
+            if not hits:
+                continue
+            self._observe(hits, query.query_id, generation)
+            top_all = list(ranks)[:depth]
+            result["examined"] = len(top_all)
+            result["rediscovered"] = sum(
+                1 for f in top_all if self.ledger.state(f) == FOUND)
+            for filing_id, rank in ranks.items():
+                score[filing_id] += 1.0 / (RRF_K + rank)
+                if rank < best_rank.get(filing_id, float("inf")):
+                    best_rank[filing_id] = rank
+                    owner[filing_id] = query.query_id
+
+        allowance = depth * len(population)
+        fused = sorted(score, key=lambda f: -score[f])
+        spent = 0
+        for filing_id in fused:
+            if spent >= allowance:
+                break
+            # judged means FOUND or REJECTED; the other states are not yet spent
+            if self.ledger.state(filing_id) in (FOUND, REJECTED):
+                continue
+            self._judge_all([filing_id], owner[filing_id], generation, "search",
+                            results[owner[filing_id]])
+            spent += 1
+        return results
 
     def select_elites(self, population, results):
         if not self.cfg.get("elite_tiebreak_recent"):
