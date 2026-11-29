@@ -116,3 +116,67 @@ recall, not the larger population working. Compared at equal judgments it is a
 null. The team has since added `population_size` and `bred_depth` settings
 (`42e369e`), so this is worth revisiting through those rather than through a
 gen0 quota of 12.
+
+---
+
+## Arm G — the full query history, from Arnav's rewriter prompt (2026-11-29)
+
+Arnav's rewriter passes **every query so far with its yield**, oldest first. Our
+shared prompt shows only the *current* generation's elites and dropped queries,
+and `dedup_queries` is off, so by generation 5 the breeder cannot see what was
+tried in generations 0-3 or how it went. That looked like a candidate cause of
+the yield collapse (finds per 100: 3.88, 3.44, 1.65, 1.18, 0.46, 0.45, 0.22, then
+0.00 from generation 7).
+
+Tested on top of the adopted config (consensus allocation on), budget 1,000, same
+cached gen0, `full_history` the only variable.
+
+```
+budget  control     armG     diff   G wins  ctl  ties   sign p
+   200   0.5827   0.5856  +0.0029       5    5    10   1.0000
+   400   0.7811   0.7970  +0.0159       7    6     7   1.0000
+   600   0.8760   0.8640  -0.0120       4    4    12   1.0000
+   800   0.9064   0.8930  -0.0134       1    4    15   0.3750
+  1000   0.9229   0.9193  -0.0036       3    6    11   0.5078
+```
+
+**Null, and expensive**: $1.4963 against the control's $1.1093, 35% more per run,
+because the history lengthens every prompt. No benefit, real cost.
+
+Why it works for Arnav and not here, most likely: his rewriter writes **one query
+per call** and has no structural memory, so the history list *is* its memory. Our
+loop already carries memory differently -- elites persist and are re-run, and the
+current generation's elites and dropped queries arrive with their yields. The
+history largely repeats what the loop already acts on.
+
+### The control replicated consensus allocation at full budget
+
+```
+consensus allocation vs round-robin, budget 1,000
+  @200  0.5232 -> 0.5827  +0.0595  wins 13-6  p 0.167
+  @400  0.7268 -> 0.7811  +0.0543  wins  8-4  p 0.388
+  @600  0.8194 -> 0.8760  +0.0566  wins  8-3  p 0.227
+  @800  0.8558 -> 0.9064  +0.0506  wins  9-2  p 0.065
+ @1000  0.8980 -> 0.9229  +0.0249  wins  6-1  p 0.125
+```
+
+A consistent +0.05 across the curve with the direction never reversing, on top of
+the p=0.0034 at k=100 from the budget-400 pair. Third independent replication.
+
+## A naming correction for the report
+
+Two different things in this file both use RRF arithmetic and should not share a
+name:
+
+* **RRF baseline** -- static, no learning. One query (the question), two rankings
+  (bm25 and dense), fused once, deduped to entities, judged down the list. This
+  is the 0.8776 bar.
+* **Consensus allocation** -- our full loop (Sonnet gen0, six queries, breeding,
+  elites, amplify) where the only change is *how each generation's judgment
+  budget is spent*: the six queries' rankings are pooled and we judge what the
+  population collectively ranks highest, instead of giving each query its own top
+  25.
+
+RRF fuses 2 rankings of 1 query once with no learning; consensus allocation fuses
+6 rankings of 6 bred queries every generation inside the loop. Same arithmetic,
+different object. Use "consensus allocation", not "fusion", in the write-up.
