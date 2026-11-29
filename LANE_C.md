@@ -105,9 +105,10 @@ and 6/6 on non-tied pairs at k=300 and k=500 (p=0.0312) — but that sweep was n
 pre-registered, the two k values are nested prefixes of the same runs, and five k
 values were examined. **Treated as a hypothesis, not a result.**
 
-**Pre-registered now, before the second batch exists:** run queries 11–20
-(`--sample-seed 0 --queries 20`, taking the 10 not already run), budget 1,000, same
-shared-gen0 protocol, and evaluate the sign test at **k = 300**. Decision: >=8/10
+**Pre-registered now, before the second batch exists:** batch 2 is a fresh
+independent sample, `--sample-seed 1 --queries 10` — zero overlap with batch 1,
+spanning 9 of 10 possible categories (verified before running). Budget 1,000, same
+shared-gen0 protocol, and the sign test is evaluated at **k = 300**. Decision: >=8/10
 non-tied wins for Sonnet (p<=0.055) adopts Sonnet; otherwise keep Haiku and cite
 the SEC ablation. Estimated spend ~$0.71.
 
