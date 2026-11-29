@@ -510,3 +510,48 @@ combination 384-390 (381-401).
    37-52% of `antibacterials` judgments on exact. Evolution's breeder sees only the last
    generation and is told to spread across branches. Best remaining hypothesis: the
    breeder under-uses exact because it cannot see that exact pays. Untested.
+
+## Is it the prompt? Yes — history in the prompt closes the gap (Haiku, paid)
+
+Run 2026-11-29. Arm: the default loop plus `--history-in-prompt` — the breeder sees
+every query run so far with its new finds and judgments summed over generations, and
+new finds per 100 judged by branch. Selection, depth, population and the "spread them
+across branches" instruction are unchanged. Haiku 5.5, seeds 1-3, budget 4,000, run ids
+`pubmed_hist_haiku_<q>_s<seed>`. 12 runs, **$0.388**, 28.6 calls per run (evolution 29).
+
+Recall % (mean of 3 seeds; found at 4,000, min-max over seeds):
+
+| question | arm | 500 | 1,000 | 2,000 | 3,000 | 4,000 | found |
+|---|---|---:|---:|---:|---:|---:|---|
+| water_pollutants | evolution | 37.6 | 57.5 | 80.1 | 90.9 | 94.8 | 561-575 |
+| | rewriter 3/call | 38.6 | 57.7 | 83.8 | 92.7 | 96.0 | 569-576 |
+| | evolution + history | 36.6 | 58.3 | 80.8 | 91.9 | 94.4 | 552-577 |
+| susceptibility_testing | evolution | 37.7 | 55.2 | 72.7 | 79.8 | 84.9 | 500-507 |
+| | rewriter 3/call | 40.5 | 58.7 | 77.4 | 85.8 | 89.5 | 528-531 |
+| | evolution + history | 38.1 | 58.2 | 76.8 | 83.6 | 89.7 | 528-533 |
+| antibacterials | evolution | 17.5 | 32.3 | 52.4 | 64.2 | 69.7 | 1277-1287 |
+| | rewriter 3/call | 18.3 | 29.0 | 52.0 | 61.7 | 70.2 | 1244-1321 |
+| | evolution + history | 17.7 | 31.2 | 54.0 | 64.9 | 71.0 | 1267-1354 |
+| combination_chemo | evolution | 36.3 | 53.4 | 73.0 | 81.9 | 86.9 | 381-401 |
+| | rewriter 3/call | 34.6 | 53.2 | 75.5 | 84.0 | 89.1 | 398-406 |
+| | evolution + history | 35.6 | 55.1 | 73.6 | 83.1 | 89.0 | 397-404 |
+| **mean** | evolution | 32.3 | 49.6 | 69.6 | 79.2 | 84.1 | |
+| | rewriter 3/call | 33.0 | 49.7 | 72.2 | 81.0 | **86.2** | |
+| | **evolution + history** | 32.0 | **50.7** | 71.3 | 80.9 | **86.0** | |
+
+1. **The prompt was the rewriter's edge.** One prompt change takes evolution from 84.1 to
+   86.0 at 4,000 (+1.9), level with the rewriter (86.2), at the same number of calls.
+   On `susceptibility_testing` it moves from 500-507 to 528-533 found, the same as the
+   rewriter (528-531); on the other three it is at or above evolution and within the
+   seed spread of the rewriter.
+2. **Combined with the earlier tests:** removing survivors (84.2) and judging fresh
+   queries deeper (81.5) do not help; showing the writer what has paid does. On PubMed,
+   what the query writer can see matters more than how queries are selected or how deep
+   they are judged.
+3. **Mechanism, partly:** the exact branch's share of judgments doubles, 4% → 8%, against
+   the no-survivor arm (the default arm's per-query logs are not in the repo), while the
+   share of queries written as exact stays ~35%. The breeder writes exact phrases that
+   match more abstracts once it can see which ones paid; their yield falls from 32 to 27
+   per 100 as they are judged more. Branch-mix comparison is against a different arm, so
+   treat it as indicative.
+4. Caveat: 3 seeds, Haiku only. The Sonnet check is the obvious next run.
