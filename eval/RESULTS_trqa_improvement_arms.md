@@ -1,0 +1,118 @@
+# TRQA — five improvement arms, one that worked
+
+Run 2026-11-29. 20 queries, Sonnet, oracle judge, paired sign tests. $8.38 total.
+**No TRQA content here.**
+
+Prompted by Arnav's Lane A result (`person-a-rewriter-baselines`), which found on
+PubMed that **"the lead is batch size, not selection"** -- a rewriter writing 3
+queries per call ties or beats evolution on all 4 questions, and evolution spends
+45% of its search judgments deepening survivors against the rewriter's 91% on
+fresh queries.
+
+## Scoreboard
+
+| arm | change | result |
+|---|---|---|
+| A | `elites_per_branch=0` (no survivors) | **null**, -0.0155 at k=400 (2 wins, 7 losses) |
+| **E** | fuse the population's rankings at gen 0 | **+0.0738 at k=100, 12-1, p=0.0034** |
+| **F** | fuse at every generation | **+0.0796 at k=400; beats E at k=400, 10-2, p=0.0386** |
+| C | free branch choice + yield feedback | null for recall; informative about behaviour |
+| B | population 12 (fused, equal judgments) | **null**, +0.0375 at k=100 (11-5, p=0.21) |
+
+Adopted: `fuse_population="all"`.
+
+## The one that worked: fused judgment allocation
+
+The default spends a generation's allowance round-robin -- each query judges its
+own top `judge_depth` unjudged entities -- so an entity that four of six queries
+all rank highly gets no more priority than one a single query likes. RRF does the
+opposite: it fuses rankings and judges the agreement. That was exactly where we
+still lost. At k=100, which is generation 0 before any breeding, RRF scored
+0.3940 against our 0.3336 **using two rankings against our six**. From k=200 on
+we were already level, so the remaining deficit was an allocation problem at the
+opening, not a breeding problem.
+
+Fusing instead (RRF over every query's entity ranking, same total allowance):
+
+```
+budget   control  fuseAll     diff   wins  loss  ties   sign p
+   100    0.3336   0.4074  +0.0738     12     1     7   0.0034
+   200    0.5232   0.5894  +0.0662     13     4     3   0.0490
+   300    0.6369   0.7143  +0.0774     11     3     6   0.0574
+   400    0.7268   0.8064  +0.0796     10     4     6   0.1796
+```
+
+Against RRF at k=100 the method goes from **-0.0603 (4-10)** to **+0.0135 (7-7)**:
+the low-budget deficit is gone.
+
+**Credit assignment.** Fitness is new finds per judgment *per query* and a fused
+list has no natural owner, so each judgment is credited to the query that ranked
+that entity highest. Novelty fitness and per-branch elites keep working, and a
+query earns credit for reaching something first, which is what they measured.
+
+**A prediction that was wrong, recorded because it was made first.** I expected
+fusing later generations to help less than fusing generation 0, or to hurt, since
+later generations are bred to reach what earlier ones missed and rewarding
+agreement works against that diversity. It helped more: +0.0399 at k=400 over
+gen0-only fusion (10-2, p=0.0386).
+
+## The 2x2, and a second wrong explanation
+
+Arm C (free branch choice) was null, and I explained it by saying allocation
+stops mattering once judgments follow a consensus rather than a per-query quota.
+Testing the fourth cell refuted that.
+
+```
+cell                       @100     @200     @300     @400
+round-robin + quota      0.3336   0.5232   0.6369   0.7268
+round-robin + free       0.3523   0.5378   0.6571   0.7434
+fusion + quota           0.4074   0.5894   0.7143   0.8064
+fusion + free            0.4340   0.6194   0.7438   0.8008
+```
+
+Free branch choice is worth about **+0.02 in both modes** (+0.017 mean under
+round-robin, +0.021 under fusion), significant in neither. It is positive in 7 of
+8 cells, which is suggestive, but the cells are nested budgets from the same runs
+and are not independent. Left off as a small unproven effect.
+
+The cell that matters: **fusion replicates in both branch conditions** --
++0.0738 at k=100 under quota, +0.0817 under free choice. The same large effect,
+measured twice in different regimes.
+
+## What the model does when it owns the branch mix
+
+```
+                    gen0                      generations 1+          used no exact
+quota 2/2/2   exact 43, bm25 37, emb 40   bm25 35%, exact 34%, emb 30%     0/20
+free choice   bm25 40, emb 40, exact 40   bm25 47%, exact 21%, emb 31%     0/20
+```
+
+Told to use exactly 2/2/2 it drifted to 43/37/40; told it could use any mix at
+all it produced a perfectly even 40/40/40. **The quota was not merely redundant,
+it was adding drift.** Shown the per-branch yields during breeding it reallocated
+sensibly (bm25 35% -> 47%, exact 34% -> 21%) but **never dropped `exact` in any
+of 20 campaigns**, despite being told it could and shown `exact` earning 1.18
+finds per 100 against bm25's 1.96.
+
+## Arnav's result does not transfer, and the reason is structural
+
+Neither form of it moves TRQA: not dropping survivors (arm A), not writing more
+queries per round (arm B). The collections differ in answer-set density:
+
+| | relevant per question | collection | density |
+|---|---:|---:|---:|
+| PubMed | 451 - 1,840 | 72,297 | 0.6% - 2.5% |
+| TRQA | ~22 | 476,790 | **0.005%** |
+
+On PubMed a query's ranking stays productive far down, so fresh queries beat
+deeper pages. On TRQA a fresh query mostly surfaces entities that are new and
+irrelevant, while a query that already proved productive often has more just
+below. Both measurements are right; they disagree for a reason.
+
+## Caveat on arm B
+
+Its headline 0.9420 is at budget 800, not 400 -- that is the larger budget buying
+recall, not the larger population working. Compared at equal judgments it is a
+null. The team has since added `population_size` and `bred_depth` settings
+(`42e369e`), so this is worth revisiting through those rather than through a
+gen0 quota of 12.
