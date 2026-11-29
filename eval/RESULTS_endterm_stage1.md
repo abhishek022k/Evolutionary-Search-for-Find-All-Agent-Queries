@@ -109,9 +109,8 @@ combination_chemo         on   3,830    399   0.885         81 / 650            
 
 **Caveats.** Stub breeder, so this measures the component, not the method; real-breeder
 runs are paid and not yet approved. One seed. `antibacterials` and `combination_chemo`
-hit the 40-generation cap before the budget (stub queries exhaust their rankings and
-spend fewer judgments per generation), so those pairs compare at ~equal but not full
-spend; the on arm spent slightly *less* and still found more. Per-source yield inside
+stalled before the budget: the stub breeder's population collapses (see "Stub-breeder
+stall" below), so those pairs compare at ~equal but not full spend; the on arm spent slightly *less* and still found more. Per-source yield inside
 amplify is not logged, so metadata's own finds per 100 are not separable yet.
 
 Reproduce: `python run_evolution.py --config collections/pubmed/config.json --question
@@ -130,7 +129,7 @@ document is one judgment, so every arm spends the same currency.
 - **RRF question**: the config's question text on the bm25 and embedding branches, fused.
   The TRQA diagnosis arm. Its list runs out at ~3,200-3,500.
 - **evo stub (+meta)**: the stub-breeder runs above (no LLM). A run that stopped early
-  (generation cap) carries its final recall forward, which is conservative for evolution.
+  (stub stall) carries its final recall forward, which is conservative for evolution.
 
 Recall % at each budget, mean over the four questions:
 
@@ -166,7 +165,7 @@ combination_chemo         -2.4   -0.2   +1.8  +10.9  +12.0   +8.0   +6.0
 
 **Caveats.** n=4 questions, one seed, no significance test. Stub breeder only; the
 real-breeder arm is paid and not yet approved. `antibacterials` and `combination_chemo`
-stub runs stopped at the 40-generation cap (2,965 and 3,886 judgments).
+stub runs stalled before the budget (2,965 and 3,886 judgments; see below).
 
 Reproduce: `baseline.py --config collections/pubmed/config.json --question <q> --gen0
 collections/pubmed/gen0_<q>.json`; the question-text arm uses a two-row gen0 with the
@@ -204,6 +203,20 @@ mean                          +7.5            +3.9
    evolution on the first two questions; it would have to match the population loop's
    gain on the other two as well.
 
-**Caveat.** At 4,000, three of four no-amplify runs hit the 40-generation cap first
-(2,538-3,577 judgments; without amplify a generation spends ~150, and stub queries run
-dry), so their 4,000 figures are understated. Use the 2,000 column.
+**Caveat.** At 4,000, three of four no-amplify runs had stalled first (2,538-3,577
+judgments), so their 4,000 figures are understated. Use the 2,000 column.
+
+### Stub-breeder stall — not the generation cap
+
+Rerunning the stalled runs with `--max-generations 80` spent *exactly* the same
+judgments: generations 41-80 spent nothing. The cause is the stub breeder, not the cap.
+It only rotates the words of the elites, so once an elite is one or two words every
+child is a copy: by the first dead generation, `antibacterials` (stalls at generation 23)
+is six copies of "antibiotics" across branches, and `combination_chemo` (generation 28)
+six rotations of "combination chemotherapy". Each copy has already exhausted its top
+`search_k` results, so nothing is judged, nothing is found, and amplify has no seeds.
+
+Consequences: (1) stub numbers measure nothing past the stall, so compare stub arms
+only below the smallest stall point; (2) the loop itself has no guard against every
+query running dry, it idles to the cap. A real breeder should not collapse this way,
+but that is unverified until a paid run.
