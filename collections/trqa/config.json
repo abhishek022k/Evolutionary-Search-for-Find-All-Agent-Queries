@@ -30,5 +30,6 @@
   "entity_aggregation": "rrf",
   "gen0_seed_question": [],
   "prompt_progress": false,
-  "elite_tiebreak_recent": false
+  "elite_tiebreak_recent": false,
+  "fuse_population": "all"
 }
