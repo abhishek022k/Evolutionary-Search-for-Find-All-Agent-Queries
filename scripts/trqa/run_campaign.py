@@ -107,7 +107,9 @@ def breeder_gen0(breeder, question, quota, seeded=(), cfg=None):
                "rejected_excerpts": [], "elites": [], "dropped": [], "generation": 0,
                "branch_notes": "", "examples": [], "found": 0, "budget_left": 0,
                "branch_quota": quota, "gen0": True, "seeded": list(seeded),
-               "free_branch": bool((cfg or {}).get("free_branch_choice"))}
+               "free_branch": bool((cfg or {}).get("free_branch_choice")),
+               "explain_mechanism": bool((cfg or {}).get("explain_mechanism")),
+               "fused": bool((cfg or {}).get("fuse_population"))}
     queries = breeder.breed(context, n)
     return [{"query_id": f"g0-{i+1}", "branch": q["branch"], "query": q["query"]}
             for i, q in enumerate(queries)]

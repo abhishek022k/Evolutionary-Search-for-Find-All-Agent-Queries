@@ -65,6 +65,41 @@ def branch_guide(words):
     return BRANCH_GUIDE.format(**_w(words))
 
 
+def mechanism_note(words, fused):
+    """How the queries will actually be consumed. Written for THIS loop.
+
+    We never tell the breeder how its output is used. Arnav's rewriter does, and
+    outperforms evolution at equal LLM calls on PubMed, so it is worth testing --
+    but his wording ("repeating a query continues further down its ranking") is
+    FALSE here once judgments follow the pooled consensus rather than each query's
+    own depth. Copying it would repeat the mistake the branch guide already made,
+    where `exact` was described as COMPLETE with no cutoff and that steered our
+    weakest branch straight into its failure mode.
+
+    So this states what is actually true, including the part that cuts against
+    writing six similar queries: under RRF pooling an entity ranked ~50th by all
+    six scores 6/(60+50) = 0.055 and beats one ranked 1st by a single query at
+    1/(60+1) = 0.016, so agreement wins -- but six near-identical queries agree
+    trivially and surface nothing the others would not have.
+    """
+    w = {**words, "DOCS": words["docs"].upper()}
+    if fused:
+        return (
+            f"HOW YOUR QUERIES ARE USED: we run all of them, pool their rankings, and "
+            f"judge the {w['docs']} the whole set ranks highest between them. Agreement "
+            f"counts for more than a single strong vote -- a {w['doc']} that several "
+            f"queries each rank moderately high is judged before one that only one query "
+            f"ranks first. But near-identical queries agree trivially and surface nothing "
+            f"new, so the pool only gains when a query lifts relevant {w['docs']} the "
+            f"others rank too low to reach. Anything already judged is skipped, so "
+            f"re-reaching {w['docs']} we have confirmed is worth nothing.\n")
+    return (
+        f"HOW YOUR QUERIES ARE USED: we run each one and judge the top {w['docs']} in "
+        f"its own results that nobody has judged yet. Anything already judged is "
+        f"skipped, so re-reaching {w['docs']} we have confirmed is worth nothing, and a "
+        f"query that keeps its slot continues further down its own ranking.\n")
+
+
 def build_gen0_prompt(context, words):
     """The opening population. A different job from breeding, so a different prompt.
 
@@ -82,6 +117,8 @@ def build_gen0_prompt(context, words):
     n = sum(quota.values())
     parts = [f"QUESTION WE ARE TRYING TO ANSWER EXHAUSTIVELY:\n{context['question']}\n",
              "SEARCH BRANCHES:\n" + branch_guide(words) + "\n"]
+    if context.get("explain_mechanism"):
+        parts.append(mechanism_note(words, context.get("fused", True)))
     if context.get("seeded"):
         lines = [f"  [{b}] the question text, verbatim" for b in context["seeded"]]
         parts.append("ALREADY BEING ISSUED, so do not restate the question:\n"
@@ -135,6 +172,8 @@ def build_breed_prompt(context, n, words):
     base = base.replace(shared, branch_guide(words), 1)
 
     extra = []
+    if context.get("explain_mechanism"):
+        extra.append(mechanism_note(words, context.get("fused", True)))
     if context.get("history"):
         # full_history: every query so far with its yield, oldest first.
         #
@@ -330,6 +369,9 @@ class TrqaEvolutionRun(EvolutionRun):
         context = super().build_context(elites, dropped, results, found_this_gen)
         if self.cfg.get("free_branch_choice"):
             context["free_branch"] = True
+        if self.cfg.get("explain_mechanism"):
+            context["explain_mechanism"] = True
+            context["fused"] = bool(self.cfg.get("fuse_population"))
         if self.cfg.get("full_history"):
             for q in list(elites) + list(dropped):
                 r = results.get(q.query_id)

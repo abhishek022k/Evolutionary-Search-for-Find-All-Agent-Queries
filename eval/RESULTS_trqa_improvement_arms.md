@@ -180,3 +180,65 @@ name:
 RRF fuses 2 rankings of 1 query once with no learning; consensus allocation fuses
 6 rankings of 6 bred queries every generation inside the loop. Same arithmetic,
 different object. Use "consensus allocation", not "fusion", in the write-up.
+
+---
+
+## Arm H — telling the breeder how its queries are used (2026-11-29)
+
+The second thing Arnav's rewriter passes that we do not: an explanation of the
+mechanism. His wording is
+
+> "we run it and judge the top {depth} {docs} ... Repeating an earlier query
+> exactly continues further down its ranking"
+
+which is **false in our loop** once judgments follow the pooled consensus rather
+than each query's own depth. Copying it would repeat the branch-guide mistake,
+where `exact` was described as COMPLETE with no cutoff and that steered our
+weakest branch into its failure mode. So the note was written for this loop, and
+it says the opposite thing when consensus allocation is off.
+
+The substantive content is the part that cuts against the obvious reading. Under
+RRF pooling an entity ranked ~50th by all six queries scores 6/(60+50) = 0.055
+and beats one ranked 1st by a single query at 1/(60+1) = 0.016, so agreement
+wins -- but six near-identical queries agree trivially and surface nothing. The
+note states both halves.
+
+```
+budget  control     armH     diff   H wins  ctl  ties   sign p
+   100   0.4074   0.4074  +0.0000       0    0    20   1.0000
+   200   0.5894   0.5954  +0.0060       6    5     9   1.0000
+   300   0.7143   0.7069  -0.0074       4    5    11   1.0000
+   400   0.8064   0.7960  -0.0104       3    7    10   0.3438
+```
+
+**Null.** $0.3971 against the control's $0.3807.
+
+**What this did not test.** k=100 is identical across all 20 queries because gen0
+came from the cache, which was built without the note. So only the breeding half
+was measured; the gen0 half is untested and would need a fresh gen0 (~$0.55).
+Not bought, at 1-for-7 on arms.
+
+## Final tally
+
+| arm | change | result |
+|---|---|---|
+| A | no elites | null |
+| **E/F** | **consensus allocation** | **+0.074 @ k=100, p=0.0034; replicated 3x** |
+| C | free branch choice | null |
+| C2 | free branch, no consensus | null, and refuted my explanation of C |
+| B | population 12 | null |
+| G | full query history | null, 35% more expensive |
+| H | mechanism explained | null (breeding half only) |
+
+**One improvement in seven arms, $11.39.** The one that worked came from a
+diagnosis -- the deficit was at k<=100, that is generation 0 before breeding, and
+the thing RRF did that we did not was fuse rankings. The six that failed were all
+plausible mechanisms, three of them borrowed from a result that genuinely works
+on PubMed.
+
+Worth stating plainly in the report: of the four largest effects measured on
+TRQA -- entity aggregation (+4.6 recall points), Sonnet-written gen0 (4x at
+k=100), the passage-vs-entity costing error (+4.1 to the baseline) and consensus
+allocation (+0.074) -- **none is a property of the evolutionary loop.** Every
+loop-specific change tested (elite retention, elite tiebreak, population size,
+branch allocation, breeder context) came back null.
