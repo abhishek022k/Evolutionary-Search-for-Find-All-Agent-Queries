@@ -1,0 +1,22 @@
+{
+  "rounds": 71,
+  "writer_calls": 30,
+  "judgments_used": 4000,
+  "found": 508,
+  "relevant_in_scope": 592,
+  "recall": 0.8581081081081081,
+  "ledger": {
+    "found": 508,
+    "rejected": 3492,
+    "seen_unjudged": 5842,
+    "untouched": 62455
+  },
+  "breeding_cost": {
+    "calls": 30,
+    "input_tokens": 216626,
+    "output_tokens": 9423,
+    "dollars": 0.0263741,
+    "unpriced_calls": 0
+  },
+  "breeder_fallbacks": 0
+}
