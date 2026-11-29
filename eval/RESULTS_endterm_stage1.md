@@ -555,3 +555,37 @@ Recall % (mean of 3 seeds; found at 4,000, min-max over seeds):
    per 100 as they are judged more. Branch-mix comparison is against a different arm, so
    treat it as indicative.
 4. Caveat: 3 seeds, Haiku only. The Sonnet check is the obvious next run.
+
+## Sonnet check of history in the prompt — no gain
+
+Run 2026-11-29, approved by Sid. Default loop plus `--history-in-prompt`, Sonnet 5.5,
+seed 2020, budget 4,000, run ids `paid_sonnet_hist_<q>`, compared with the Sonnet
+default-loop runs above (same seed, only the prompt differs). 4 runs, **$2.252**
+($0.50-0.63 each; the history lengthens the prompt). Lane B paid total: **$5.84**.
+
+Recall %:
+
+| question | arm | 500 | 1,000 | 2,000 | 3,000 | 4,000 | found |
+|---|---|---:|---:|---:|---:|---:|---:|
+| water_pollutants | Sonnet | 40.4 | 68.0 | 87.9 | 94.1 | 95.8 | 572 |
+| | Sonnet + history | 41.4 | 67.3 | 88.1 | 93.0 | 95.8 | 572 |
+| susceptibility_testing | Sonnet | 38.0 | 61.5 | 79.7 | 88.2 | 90.9 | 538 |
+| | Sonnet + history | 40.5 | 63.2 | 82.9 | 88.2 | 90.4 | 535 |
+| antibacterials | Sonnet | 18.7 | 34.3 | 53.3 | 62.4 | 67.6 | 1,244 |
+| | Sonnet + history | 19.1 | 33.8 | 50.5 | 62.5 | 68.9 | 1,268 |
+| combination_chemo | Sonnet | 38.1 | 61.6 | 79.8 | 87.6 | 92.0 | 415 |
+| | Sonnet + history | 39.0 | 57.9 | 77.6 | 88.0 | 92.2 | 416 |
+| **mean** | RRF gen0 | 31.4 | 45.8 | 60.7 | 68.3 | 72.9 | |
+| | Sonnet | 33.8 | 56.4 | 75.2 | 83.1 | 86.6 | |
+| | Sonnet + history | 35.0 | 55.6 | 74.8 | 82.9 | 86.8 | |
+
+1. **No effect with Sonnet:** −0.8 to +1.2 points at every budget, +0.3 at 4,000.
+2. **The same behaviour change, without the payoff:** exact's share of bred judgments
+   rises 2% → 7% (Haiku: 4% → 8%), and its yield falls from 50.7 to 27.3 per 100.
+3. **Reading, with the Haiku result:** history lifts Haiku from 84.1 to 86.0, about where
+   Sonnet already is without it (86.6). The stronger model gets from last generation's
+   elites and excerpts what the weaker one needs spelled out. So the claim is narrower
+   than "the prompt is what matters": **a weak breeder needs to see what has paid; a
+   strong one does not.** Haiku + history costs about $0.03 a run against Sonnet's
+   $0.40-0.50 for the same recall.
+4. Caveat: one Sonnet seed per question against three for Haiku.
