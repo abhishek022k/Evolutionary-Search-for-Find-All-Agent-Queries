@@ -1,0 +1,193 @@
+# Lane C — TRQA campaign, judge, scale
+
+Working tracker for Abhi's lane. `endterm_plan.md` section 7 is the standing spec;
+this file is the live state: what we decided, why, what is still open, and in what
+order it gets done. Update it as things land.
+
+**No TRQA content in this file, ever.** TRQA's authors ask that no examples appear
+online, a canary is embedded in the data, and this repo is public. Query text,
+document ids and qrels stay on local disk. `collections/trqa/.gitignore` denies
+everything by default; do not weaken it.
+
+Last updated 2026-11-28 (adapter built).
+
+---
+
+## 1. Decisions taken
+
+**In-loop judge is the oracle for all science; LLM judge for one honest run.**
+TRQA's silver qrels judge the campaign for free. That is not only a budget choice:
+an LLM judge in the loop puts its own error into *both* arms of every ablation and
+blurs the thing being measured. The LLM-judge run happens once, on the winning
+configuration, to report believed-vs-actual recall. Scaling it to every run is also
+simply impossible — 1,000 judgments x 900 queries is ~900,000 calls, about $40.
+
+**Evaluate on a 100-query subset, not all 900.** With Sonnet as breeder a 900-query
+run is ~$71, over twice the remaining budget. 100 queries detects a 5-point
+difference between methods (per-query recall sd is 25.2, so SE = 2.5).
+
+**Recompute BM25 / dense / RRF on the chosen 100.** The baselines use no LLM, so
+this is free. A random 100 drifts from the full-set baseline by -2.3 to +1.9 points
+depending on seed (measured, 3 seeds at each of n=50/100/200), so comparing a
+subset run against the published 72.05 / 73.04 would hand us several points of
+noise in whichever direction flattered us. Report the full-900 baselines alongside,
+for reference.
+
+**Breeder model: decide it by a sign test, not a mean.** See section 2.
+
+**Ablations are sized to the effect they predict**, not to the smallest effect we
+might ever want to see:
+
+| sweep | predicted effect | n |
+|---|---|---:|
+| Haiku vs Sonnet breeder | small (+3.5 pts on SEC) | 10, then 10 more |
+| `--fitness-mode raw` | large — population collapse | 20 |
+| `--elite-mode global` | large — an arm dies; 37.2% of the union is single-arm | 20 |
+| metadata amplify on/off | unknown; direction is what matters | 20 |
+| k-means stratified immigrants | unknown | 20 |
+
+If a "large" ablation comes back as a 3-point difference, that is the signal to
+spend more on *that one*, which is better than paying for precision up front.
+
+**Metadata amplify is expected to stay off for TRQA, but gets measured first.**
+The metadata available is product category, and 900/900 queries have all their
+answers inside exactly one category — so a category-aware amplifier is close to
+reading the answer key. We measure on/off anyway: a large jump is not a result to
+claim, it is a *quantified leakage demonstration* for the limitations section.
+
+**gen0 is generated from the question text, not hand-written.** On SEC and PubMed,
+generation-0 queries are hand-written per question before anyone sees a label. With
+100 campaigns that is not possible, so the breeder writes gen0 from the question
+text alone. This still satisfies the leakage rule — the question is what a real
+agent receives — but it is **a different protocol from the other two collections
+and must be stated plainly in the report**, not left for a reviewer to find.
+
+---
+
+## 2. Breeder model test — decision rule, fixed before the numbers exist
+
+Both arms on the **same queries, same gen0, same seed**. Count queries where Sonnet
+beats Haiku. Sign test:
+
+| Sonnet wins | p | verdict |
+|---|---|---|
+| 10/10 | 0.002 | Sonnet |
+| 9/10 | 0.011 | Sonnet |
+| 8/10 | 0.055 | run 10 more |
+| <=7/10 | >=0.17 | run 10 more |
+
+At 20: 17+/20 is p<0.002, 15/20 is p=0.021, 14/20 is p=0.058.
+
+Why not a difference of means: at n=10 the SE of the mean difference is ~8 points
+and the effect we are looking for is 3.5, so a mean comparison at this size returns
+a number that looks like an answer and is not.
+
+Recorded here **before running** so a 7/10 does not get rationalised afterwards.
+
+---
+
+## 3. Open questions, in order
+
+1. **Which 100 queries.** Random with a fixed seed is the defensible default and
+   needs no justification in the report. Stratifying on anything derived from the
+   labels (per-query baseline recall, entity count) selects the evaluation set using
+   the key and invites the obvious objection. Stratifying on category is label-free
+   but there are 63 categories, so a 100-query stratified sample is ~1.6 per cell.
+   **Leaning: simple random, seed 0, documented.** Settle before any campaign runs.
+2. **Random immigrants: viable on TRQA at all, and on what partition?** Uniform
+   immigrants are dead — entity density is 0.0047%, so uniform sampling yields
+   ~0.005 finds per 100 judged. Category is dead for the leakage reason above.
+   **k-means over the embedding is live and is the one to test**: cells come from
+   the vectors, not the labels, and Sid measured on PubMed that 2-5 of 40 cells hold
+   half the embedding's misses. Needs a k-means partition over 3.28M vectors built
+   first. Coordinate with Sid rather than writing a second implementation.
+3. **Whether to spend ~$4 replicating the breeder-model result** beyond the sign
+   test. Current answer: no, cite the SEC ablation.
+
+---
+
+## 4. Order of work
+
+1. ~~Build the TRQA adapter~~ **done 2026-11-28** — see section 5.
+2. Breeder model test: 10 queries, then 10 more if not 9/10.
+3. Settle open questions 1 and 2; pick and freeze the 100-query set.
+4. Regenerate BM25 / dense / RRF baselines on that set.
+5. Main campaign vs those baselines.
+6. Ablations per the table in section 1.
+7. Judge bake-off (PubMed, 500 stratified abstracts, 4 models, positive-class
+   scoring) and the believed-vs-actual run.
+
+---
+
+## 5. The adapter — built, tested, measured
+
+TRQA does **not** go through `chunk.py` + `build_index.py`. The corpus is 3.28M
+passages / 2.2 GB, we already have a Lucene index (2.7 GB) and a FAISS HNSW index
+(5.6 GB) over it, and the machine has 11 GB of RAM — rebuilding would cost hours and
+would not fit. Instead `scripts/trqa/engine.py` presents the same surface the shared
+code uses (`search`, `search_by_vector`, `get_vectors`, `get_text`, `chunks_of`,
+`embedder`) over the indexes we already have. **No change to `evolve.py`.**
+
+| file | what |
+|---|---|
+| `scripts/trqa/build_collection.py` | metadata cache + entity-level answer key, 4 s |
+| `scripts/trqa/engine.py` | the engine |
+| `scripts/trqa/run_campaign.py` | driver: one campaign per TRQA query |
+| `scripts/trqa/test_engine.py` | 30 integration assertions, all passing |
+| `collections/trqa/config.json` | paths and the breeder `corpus` block |
+
+Vocabulary: **`filing_id` = TRQA entity (product)**, **`chunk_id` = passage**.
+476,790 entities, 3,282,927 passages. Entity passages are contiguous in the corpus
+(verified: 476,790 runs for 476,790 entities), so an entity is a row range, not a
+list — that plus lazy text reads keeps the cache under 130 MB.
+
+**Exact-phrase is solved.** pyserini's ordinary `search()` ignores quotes — `"cool
+mist"` and `mist cool` return identical results — so the branch builds a Lucene
+`PhraseQuery` against the Java API directly. One property changes and must be stated
+in the report: **SEC's exact branch is complete (every match, no cutoff); this one is
+ranked and cut at k.**
+
+### Measured
+
+| | |
+|---|---|
+| engine start (reads the 5.6 GB index) | 33–51 s |
+| bm25 / exact / embedding, warm, k=2000 | 184 / 108 / **21** ms |
+| first campaign in a process | ~23 s |
+| every campaign after | **~1 s** + breeder latency |
+| resident set | **7.8 GB of 11 GB** |
+
+Two operational consequences, both already enforced in `run_campaign.py`:
+
+- **Build the engine once and loop campaigns inside one process.** Dense search is
+  494 ms cold and 21 ms warm; the cost is first-touch page faults on the HNSW graph,
+  not the JVM. Per process that is a one-off; per campaign it would dominate.
+- **Campaigns run sequentially, one process per machine.** At 7.8 GB resident a
+  second process swaps. Parallelism here is bounded by RAM, not CPU — which is why
+  the earlier "parallelise the campaigns" idea does not apply on this box.
+
+`pyserini==2.4.0` is now installed in the repo `.venv` (it was only in the TRQA venv,
+which has no faiss; the engine needs both). The full test suite still passes.
+
+**Smoke test, 3 queries, stub breeder, budget 200:** ran end to end, mean entity
+recall 0.256. That number means nothing — the stub breeder writes junk queries — but
+the plumbing is proven: search, judge, ledger, amplify, elites, logging.
+
+---
+
+## 6. Budget
+
+~$30 remaining of the $50 cap. Judging in-loop is $0 except where stated.
+
+| item | cost |
+|---|---:|
+| breeder model test, 20 queries, both arms | ~$2 |
+| main campaign, 100 queries, Sonnet | ~$8 |
+| 4 ablations at 20 queries | ~$7 |
+| judge bake-off, 500 abstracts x 4 models | ~$3 |
+| believed-vs-actual, LLM judge, 100 queries | ~$4.50 |
+| **Lane C total** | **~$25** |
+
+That is most of what is left, so Arnav's and Sid's paid runs come out of the same
+pool. Revisit after the breeder test: if Haiku holds up, the main campaign drops
+from ~$8 to ~$0.50 and a 900-query run comes back in range at ~$4.40.

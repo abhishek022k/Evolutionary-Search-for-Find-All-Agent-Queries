@@ -1,0 +1,178 @@
+"""Run evolutionary campaigns over TRQA. One campaign per TRQA query.
+
+A TRQA "query" is a find-all task: a question whose answer is a set of products.
+So one TRQA query == one campaign == one EvolutionRun, judged against that query's
+entity-level answer key.
+
+Two things this driver exists to get right.
+
+**The engine is built once and reused across every campaign.** Loading the 5.6 GB
+HNSW index costs ~50 s, and the first searches after that cost ~500 ms each while
+the graph pages fault in, settling to ~20 ms once warm. Per-process that is a
+one-off; per-campaign it would dominate everything. It also means campaigns run
+sequentially in one process by design -- resident set is ~7.8 GB of an 11 GB
+machine, so a second process would swap.
+
+**gen0 is generated from the question text, not hand-written.** On SEC and PubMed
+generation-0 queries are hand-written per question before anyone sees a label. With
+100 campaigns that is impossible, so the breeder writes gen0 from the question
+alone. That still honours the leakage rule -- the question is what a real agent is
+given -- but it is a different protocol from the other two collections and is
+recorded as such in LANE_C.md and must be stated in the report.
+
+  TRQA_DIR=... JAVA_HOME=... .venv/bin/python scripts/trqa/run_campaign.py \
+      --queries 10 --stub --budget 200
+"""
+import argparse
+import json
+import os
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+sys.path.insert(0, ROOT)
+
+from engine import TrqaEngine                                      # noqa: E402
+from evolve import EvolutionRun                                    # noqa: E402
+from judge import CostTracker                                      # noqa: E402
+from breeder import make_breeder                                   # noqa: E402
+from run_evolution import git_commit                               # noqa: E402
+
+BRANCH_PLAN = ("bm25", "bm25", "embedding", "embedding", "exact", "exact")
+
+
+def stub_gen0(question):
+    """Deterministic gen0 for --stub, so engine tests cost nothing and repeat exactly.
+
+    Not a serious query writer: it exists so the plumbing can be exercised without
+    an API call. Real runs use the breeder.
+    """
+    words = [w.strip(",.?\"'").lower() for w in question.split()]
+    content = [w for w in words if len(w) > 3]
+    pairs = [" ".join(content[i:i + 2]) for i in range(0, max(len(content) - 1, 1), 2)]
+    out = []
+    for i, branch in enumerate(BRANCH_PLAN):
+        if branch == "exact":
+            text = pairs[i % len(pairs)] if pairs else question[:20]
+        elif branch == "bm25":
+            text = " ".join(content[i::2]) or question
+        else:
+            text = question
+        out.append({"query_id": f"g0-{i+1}", "branch": branch, "query": text})
+    return out
+
+
+def breeder_gen0(breeder, question):
+    """Ask the breeder for the opening population, from the question text alone."""
+    context = {"question": question, "found_excerpts": [], "missed_excerpts": [],
+               "rejected_excerpts": [], "elites": [], "dropped": [], "generation": 0,
+               "branch_notes": "", "examples": [], "found": 0, "budget_left": 0}
+    queries = breeder.breed(context, len(BRANCH_PLAN))
+    return [{"query_id": f"g0-{i+1}", "branch": q["branch"], "query": q["query"]}
+            for i, q in enumerate(queries)]
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--config", default=os.path.join(ROOT, "collections/trqa/config.json"))
+    p.add_argument("--queries", type=int, default=10, help="How many TRQA queries to run.")
+    p.add_argument("--query-ids", help="Comma-separated TRQA query ids; overrides --queries.")
+    p.add_argument("--subset", help="File with one TRQA query id per line (the frozen set).")
+    p.add_argument("--budget", type=int)
+    p.add_argument("--seed", type=int)
+    p.add_argument("--max-generations", type=int)
+    p.add_argument("--breeder-model")
+    p.add_argument("--fitness-mode", choices=["novelty", "raw"])
+    p.add_argument("--elite-mode", choices=["per_branch", "global"])
+    p.add_argument("--stub", action="store_true", help="Deterministic breeder, no API calls.")
+    p.add_argument("--run-id")
+    args = p.parse_args()
+
+    cfg = json.load(open(args.config))
+    if os.environ.get("TRQA_DIR"):
+        cfg["trqa_dir"] = os.environ["TRQA_DIR"]
+    for key, value in (("breeder_model", args.breeder_model),
+                       ("fitness_mode", args.fitness_mode),
+                       ("elite_mode", args.elite_mode),
+                       ("seed", args.seed)):
+        if value is not None:
+            cfg[key] = value
+    budget = args.budget if args.budget is not None else cfg["judgment_budget"]
+    seed = cfg.get("seed", 0)
+
+    cache = cfg.get("trqa_cache") or os.path.join(cfg["trqa_dir"], "cache")
+    key = {}
+    for line in open(os.path.join(cache, "labels.jsonl")):
+        row = json.loads(line)
+        key[row["query_id"]] = set(row["relevant"])
+    questions = {}
+    for line in open(os.path.join(cfg["trqa_dir"], "queries_ecommerce_test.jsonl")):
+        row = json.loads(line)
+        questions[row["id"]] = row["question"]
+
+    if args.query_ids:
+        qids = [q.strip() for q in args.query_ids.split(",") if q.strip()]
+    elif args.subset:
+        qids = [q.strip() for q in open(args.subset) if q.strip()]
+    else:
+        qids = sorted(key)[:args.queries]
+    unknown = [q for q in qids if q not in key]
+    if unknown:
+        raise SystemExit(f"{len(unknown)} query ids are not in the answer key: {unknown[:3]}")
+
+    run_id = args.run_id or f"trqa_{time.strftime('%Y%m%d_%H%M%S')}"
+    out_root = os.path.join(ROOT, "eval", "runs", run_id)
+    os.makedirs(out_root)
+
+    t0 = time.time()
+    engine = TrqaEngine(cfg)
+    entities = engine.entity_ids()
+    print(f"{run_id}: engine up in {time.time()-t0:.0f}s, {len(entities):,} entities, "
+          f"{len(qids)} campaigns, budget {budget}, "
+          f"breeder {'stub' if args.stub else cfg['breeder_model']}", flush=True)
+
+    cost = CostTracker()
+    breeder = make_breeder(cfg, cost, stub=args.stub)
+    rows = []
+    for n, qid in enumerate(qids, 1):
+        question, relevant = questions[qid], key[qid]
+        labels = {e: (e in relevant) for e in entities}
+        gen0 = stub_gen0(question) if args.stub else breeder_gen0(breeder, question)
+        log_dir = os.path.join(out_root, qid)
+        os.makedirs(log_dir, exist_ok=True)
+        json.dump(gen0, open(os.path.join(log_dir, "gen0.json"), "w"), indent=2)
+
+        t = time.time()
+        run = EvolutionRun(engine, labels, entities, cfg, breeder, log_dir, budget,
+                           question, seed=seed)
+        try:
+            run.run(gen0, max_generations=args.max_generations or cfg["max_generations"])
+        finally:
+            run.finish()
+        found = len(run.ledger.found())
+        row = {"query_id": qid, "relevant": len(relevant), "found": found,
+               "recall": found / len(relevant) if relevant else 0.0,
+               "judgments": run.judge.used, "generations": len(run.generations),
+               "seconds": round(time.time() - t, 1)}
+        rows.append(row)
+        print(f"  [{n}/{len(qids)}] {qid}  {found}/{len(relevant)} "
+              f"recall {row['recall']:.3f}  {row['judgments']} judged  "
+              f"{row['generations']} gens  {row['seconds']:.0f}s", flush=True)
+
+    mean = sum(r["recall"] for r in rows) / len(rows) if rows else 0.0
+    summary = {"run_id": run_id, "git_commit": git_commit(), "queries": len(rows),
+               "budget": budget, "seed": seed,
+               "breeder": "stub" if args.stub else cfg["breeder_model"],
+               "fitness_mode": cfg.get("fitness_mode", "novelty"),
+               "elite_mode": cfg.get("elite_mode", "per_branch"),
+               "mean_recall": mean, "breeding_cost": cost.summary(),
+               "seconds": round(time.time() - t0, 1), "per_query": rows}
+    json.dump(summary, open(os.path.join(out_root, "summary.json"), "w"), indent=2)
+    print(f"\nmean entity recall {mean:.4f} over {len(rows)} queries   "
+          f"[{time.time()-t0:.0f}s]  -> eval/runs/{run_id}/summary.json")
+
+
+if __name__ == "__main__":
+    main()
