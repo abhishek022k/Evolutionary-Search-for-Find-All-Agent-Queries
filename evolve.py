@@ -133,6 +133,9 @@ class EvolutionRun:
         self.dedup = bool(cfg.get("dedup_queries"))
         self._tried = {}
         self.children_rejected = Counter()
+        # history_in_prompt: every query run, with its yield summed over generations.
+        self.history = bool(cfg.get("history_in_prompt"))
+        self._history = {}
         self._first_batches = []      # (generation, new_found, spent) of each new query's first run
         self._query_log = open(os.path.join(log_dir, "queries.jsonl"), "x")
         self._generation_log = open(os.path.join(log_dir, "generations.jsonl"), "x")
@@ -543,6 +546,13 @@ class EvolutionRun:
         }
         if self.dedup:
             context["tried"] = list(self._tried.values())
+        if self.history:
+            context["history"] = list(self._history.values())
+            context["branch_yield"] = {}
+            for h in self._history.values():
+                found, spent = context["branch_yield"].get(h["branch"], (0, 0))
+                context["branch_yield"][h["branch"]] = (found + h["new_found"],
+                                                        spent + h["judgments_spent"])
         return context
 
     def _fresh_children(self, context, n):
@@ -595,6 +605,13 @@ class EvolutionRun:
             found_now = self.found_in(results) + amp["found_ids"]
 
             for result in results.values():
+                if self.history:
+                    h = self._history.setdefault(
+                        (result["branch"], result["query"].lower().strip()),
+                        {"branch": result["branch"], "query": result["query"],
+                         "new_found": 0, "judgments_spent": 0})
+                    h["new_found"] += result["new_found"]
+                    h["judgments_spent"] += result["judgments_spent"]
                 result["fitness"] = self.fitness(result)
                 self._query_log.write(json.dumps(result) + "\n")
             amp["fitness"] = self.fitness(amp)

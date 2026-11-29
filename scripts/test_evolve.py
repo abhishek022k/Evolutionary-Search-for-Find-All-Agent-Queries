@@ -431,7 +431,37 @@ def main():
                 and max(r["judgments_spent"] for r in rows if r["generation"] > 0) > 10
                 and all(r["judgments_spent"] <= 20 for r in rows))
 
-    for path in (tmp, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, tmp8):
+    # history_in_prompt: the breeder sees every query run, with yields summed
+    print("history in prompt")
+    tmp9 = fresh_dir()
+    engine, labels, cfg, gen0 = make_setup()
+    cfg["history_in_prompt"] = True
+    seen = []
+
+    class Spy(StubBreeder):
+        def breed(self, context, n):
+            seen.append(context)
+            return super().breed(context, n)
+
+    run = EvolutionRun(engine, labels, engine.filing_ids, cfg, Spy(seed=1),
+                       tmp9, 300, "test question", seed=7, verbose=False)
+    try:
+        run.run(gen0)
+    finally:
+        run.finish()
+    rows = [json.loads(l) for l in open(os.path.join(tmp9, "queries.jsonl"))
+            if '"amplify"' not in l]
+    last = seen[-1]
+    spent = sum(r["judgments_spent"] for r in rows if r["generation"] < len(seen))
+    ok &= check("history sums every query's judgments up to the last breeding",
+                sum(h["judgments_spent"] for h in last["history"]) == spent
+                and sum(s for _f, s in last["branch_yield"].values()) == spent)
+    prompt = build_prompt(last, 3)
+    ok &= check("prompt shows the history and the per-branch yield only when asked",
+                "EVERY QUERY RUN SO FAR" in prompt and "PER 100 JUDGED, BY BRANCH" in prompt
+                and "EVERY QUERY RUN SO FAR" not in build_prompt(ctx, 3))
+
+    for path in (tmp, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, tmp8, tmp9):
         shutil.rmtree(path, ignore_errors=True)
     print("\nALL PASS" if ok else "\nFAILURES ABOVE")
     return 0 if ok else 1
