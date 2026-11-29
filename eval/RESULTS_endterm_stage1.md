@@ -589,3 +589,33 @@ Recall %:
    strong one does not.** Haiku + history costs about $0.03 a run against Sonnet's
    $0.40-0.50 for the same recall.
 4. Caveat: one Sonnet seed per question against three for Haiku.
+
+## What do the `antibacterials` misses have in common? (free)
+
+Run 2026-11-29. `scripts/pubmed/miss_names.py antibacterials`, over the 12 local runs
+on this question (3 Sonnet, 9 Haiku). Each miss is checked against its own key
+descriptors by MeSH name and entry terms (`mesh/d2025.bin`). Question asked: would
+exact queries on specific instances (drug names) written by the breeder reach them?
+
+1. **A single run's misses are mostly reachable.** A run misses 574-597; **61%** of those
+   are found by at least one of the other runs. The 12 runs together find 1,609 of
+   1,841 (87%) against 67-71% for one run — but on 12× the judgments, so this is
+   variance between runs, not a method.
+2. **What no run finds (232) is mostly not about antibacterial use.** 41% name one of
+   their own key descriptors, and the top ones are drugs whose MeSH pharmacological
+   action includes antibacterial but which these papers use for something else:
+   sirolimus (47 of the 232), mycophenolic acid (10), acetic acid (10), thalidomide (4).
+   58% name no key descriptor at all and are relevant only through the indexer's tag.
+3. **Real antibiotic names are a small slice.** In one run's misses the named drugs are
+   led by the class tag itself (88), then sirolimus 59, acetic acid 21, mycophenolic acid
+   17; actual antibiotics (minocycline 15, ampicillin 5, chloramphenicol 5, amoxicillin 5,
+   vancomycin, rifampin) are tens. An LLM asked to list antibacterial drugs would write
+   those, not sirolimus.
+4. **Verdict: instance expansion is not worth building.** The ceiling it could reach is a
+   few points on one question, and most of that other runs already reach.
+5. **Answer-key caveat for the report:** 226 of the 1,841 relevant (12.3%) are relevant
+   *only* through one of 16 drugs whose antibacterial action is incidental to their
+   usual use (sirolimus, thalidomide, acetic acid, mycophenolic acid, amphotericin B,
+   ...; the list is my judgment). The PharmacologicalAction explode that fixed the key in
+   Stage 0 also pulls these in, so `antibacterials` recall is capped below 100% by key
+   noise, not only by search.
