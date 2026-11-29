@@ -220,3 +220,28 @@ Consequences: (1) stub numbers measure nothing past the stall, so compare stub a
 only below the smallest stall point; (2) the loop itself has no guard against every
 query running dry, it idles to the cap. A real breeder should not collapse this way,
 but that is unverified until a paid run.
+
+---
+
+## First paid run — Sonnet breeder, `antibacterials`, budget 4,000
+
+Run 2026-11-29. `--breeder-model claude-sonnet-5-5`, everything else as the stub runs.
+**Cost $0.395** (26 breeder calls, 147k input / 10k output tokens), 0 fallbacks.
+
+```
+recall %         100    250    500   1000   2000   2500   3000   4000   spent
+RRF gen0         4.4   10.5   19.2   30.6   44.1   48.1   51.5   57.1   4,000
+evo stub         3.4    8.5   18.4   35.7   55.8   60.8   64.3   64.3   2,965 (stalled)
+evo Sonnet       3.4    9.4   18.7   34.3   53.3   58.9   62.4   67.6   4,000
+```
+
+1. **No stall.** Sonnet keeps writing new queries (drug names, "beta-lactamase inhibitor",
+   resistance and stewardship angles) and spends the full budget over 27 generations.
+   New finds per generation decay from ~120 to single digits by generation 22.
+2. **Beats RRF at every budget from 1,000**: +10.5 points at 4,000.
+3. **But it does not beat the stub breeder before the stub stalls.** From 1,000 to
+   3,000 Sonnet is 1.4-2.5 points *behind* word rotation; it wins at 4,000 only because
+   the stub stopped at 2,965. On this question, one seed, the breeder's measurable
+   contribution is keeping the search alive, not better queries. n=1: do not generalise.
+4. Yield by branch (finds per 100 judged): exact 62.2, embedding 29.9, bm25 28.1,
+   amplify 27.1.
