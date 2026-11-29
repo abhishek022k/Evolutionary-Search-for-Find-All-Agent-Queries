@@ -81,7 +81,20 @@ def stub_gen0(question):
     return out
 
 
-def breeder_gen0(breeder, question, quota):
+def seeded_gen0(cfg, question):
+    """The question itself, issued verbatim on the branches config names.
+
+    The baseline's entire move is to run the question against the retriever, and it
+    beats our whole opening population at low budget: generation 0 scores 0.174 at a
+    budget of 100 entities where RRF scores 0.251. Withholding the question from our
+    own method was not a design choice, it was an oversight. The question is what any
+    agent is handed, so this reads no label and breaks no leakage rule.
+    """
+    return [{"query_id": f"g0-seed-{b}", "branch": b, "query": question}
+            for b in (cfg.get("gen0_seed_question") or [])]
+
+
+def breeder_gen0(breeder, question, quota, seeded=()):
     """Ask the breeder for the opening population, from the question text alone.
 
     The quota is passed into the prompt rather than applied afterwards: the branch
@@ -93,13 +106,13 @@ def breeder_gen0(breeder, question, quota):
     context = {"question": question, "found_excerpts": [], "missed_excerpts": [],
                "rejected_excerpts": [], "elites": [], "dropped": [], "generation": 0,
                "branch_notes": "", "examples": [], "found": 0, "budget_left": 0,
-               "branch_quota": quota}
+               "branch_quota": quota, "gen0": True, "seeded": list(seeded)}
     queries = breeder.breed(context, n)
     return [{"query_id": f"g0-{i+1}", "branch": q["branch"], "query": q["query"]}
             for i, q in enumerate(queries)]
 
 
-def load_or_make_gen0(args, breeder, qid, question, quota):
+def load_or_make_gen0(args, cfg, breeder, qid, question, quota):
     """gen0 for one query, reused across arms when --gen0-dir is given.
 
     Both arms of an ablation have to open from the same queries. If each arm let its
@@ -110,7 +123,16 @@ def load_or_make_gen0(args, breeder, qid, question, quota):
     cached = os.path.join(args.gen0_dir, f"{qid}.json") if args.gen0_dir else None
     if cached and os.path.exists(cached):
         return json.load(open(cached))
-    gen0 = stub_gen0(question) if args.stub else breeder_gen0(breeder, question, quota)
+    if args.stub:
+        gen0 = stub_gen0(question)
+    else:
+        seeds = seeded_gen0(cfg, question)
+        # The seeded slots come out of the quota, they do not add to the population.
+        left = collections.Counter(quota)
+        left.subtract(collections.Counter(q["branch"] for q in seeds))
+        left = {b: c for b, c in left.items() if c > 0}
+        gen0 = seeds + breeder_gen0(breeder, question, left,
+                                    seeded=[q["branch"] for q in seeds])
     got = collections.Counter(q["branch"] for q in gen0)
     if not args.stub and got != collections.Counter(quota):
         # Loud, not repaired: the text is written for the branch it came back on.
@@ -215,7 +237,7 @@ def main():
             print(f"  [{n}/{len(qids)}] {qid}  (resumed)", flush=True)
             continue
         labels = {e: (e in relevant) for e in entities}
-        gen0 = load_or_make_gen0(args, breeder, qid, question, quota)
+        gen0 = load_or_make_gen0(args, cfg, breeder, qid, question, quota)
         os.makedirs(log_dir, exist_ok=True)
         json.dump(gen0, open(os.path.join(log_dir, "gen0.json"), "w"), indent=2)
 

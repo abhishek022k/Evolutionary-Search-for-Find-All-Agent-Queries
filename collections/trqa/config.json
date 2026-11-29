@@ -25,7 +25,13 @@
     "docs": "product passages",
     "authors": "sellers and reviewers",
     "chunk": "a ~100-word passage",
-    "exact_examples": "\"machine washable\", \"stainless steel\",\n           \"water resistant\", \"noise cancelling\""
+    "exact_examples": "\"adjustable shoulder strap\", \"reinforced stitching\",\n           \"non slip grip\", \"brushed nickel finish\"",
+    "exact_guide": "It is RANKED AND CUT at the first 2,000\n           {docs}, so a phrase occurring more widely than that returns only an\n           arbitrary slice of its matches: \"water resistant\" occurs in 83,045\n           {docs} and we would see 2.4% of them.\n           It wins on phrases SPECIFIC enough that under 2,000 {docs} contain\n           them, two to four words, for example {exact_examples}.\n           It FAILS both on generic phrases {authors} reuse everywhere, which get\n           truncated, and on long sentences, which never recur verbatim."
   },
-  "entity_aggregation": "rrf"
+  "entity_aggregation": "rrf",
+  "gen0_seed_question": [
+    "bm25",
+    "embedding"
+  ],
+  "prompt_progress": true
 }
