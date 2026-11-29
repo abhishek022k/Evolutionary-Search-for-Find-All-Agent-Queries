@@ -205,6 +205,8 @@ class EvolutionRun:
         shift = generation % max(len(population), 1)
         order = population[shift:] + population[:shift]
         for query in order:
+            # bred_depth: how deep a bred query is judged; gen0 keeps judge_depth.
+            q_depth = self.cfg.get("bred_depth", depth) if query.origin == "bred" else depth
             result = {"query_id": query.query_id, "branch": query.branch,
                       "query": query.text, "generation": generation,
                       "origin": query.origin, "parents": query.parents,
@@ -217,11 +219,11 @@ class EvolutionRun:
             if not hits:
                 continue
             self._observe(hits, query.query_id, generation)
-            top_all = list(first_rank_per_filing(hits))[:depth]
+            top_all = list(first_rank_per_filing(hits))[:q_depth]
             result["examined"] = len(top_all)
             result["rediscovered"] = sum(
                 1 for f in top_all if self.ledger.state(f) == FOUND)
-            candidates = self.ledger.top_unjudged(hits, batch)
+            candidates = self.ledger.top_unjudged(hits, batch if allocate else q_depth)
             self._judge_all(candidates, query.query_id, generation, "search", result)
             live.append((query, hits, result))
         if allocate:
@@ -573,7 +575,7 @@ class EvolutionRun:
     def run(self, gen0_queries, max_generations=None):
         population = [Query(q["query_id"], q["branch"], q["query"], 0, "gen0")
                       for q in gen0_queries]
-        size = len(population)
+        size = self.cfg.get("population_size") or len(population)  # after gen0
         max_generations = max_generations or self.cfg.get("max_generations", 20)
         counter = 0
 
