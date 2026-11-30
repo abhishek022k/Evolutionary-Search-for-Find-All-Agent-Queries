@@ -374,3 +374,34 @@ Cost $2.0219, 138 calls, zero fallbacks.
 configuration has never touched; a replication there is worth more than any
 further exploration, and is the difference between "we tuned until something
 looked good" and a result.
+
+### Holdout replication (2026-11-29)
+
+The configuration was selected using 10 queries; the other 10 had never been run
+with it. Budget 1,000, same control.
+
+```
+HOLDOUT
+budget  control    combo     diff   C wins  ctl  ties   sign p
+   100   0.3159   0.4228  +0.1069       8    1     1   0.0391
+   200   0.4470   0.6505  +0.2035       9    0     1   0.0039
+   400   0.6851   0.7950  +0.1098       6    2     2   0.2891
+   600   0.8439   0.8707  +0.0268       5    1     4   0.2188
+   800   0.8747   0.9131  +0.0384       4    0     6   0.1250
+  1000   0.8891   0.9361  +0.0469       5    0     5   0.0625
+
+POOLED, all 20
+   100   0.4074   0.4988  +0.0914      14    2     4   0.0042
+   200   0.5827   0.7300  +0.1473      14    0     6   0.0001
+   400   0.7811   0.8502  +0.0691       9    5     6   0.4240
+   600   0.8760   0.9112  +0.0352       8    1    11   0.0391
+   800   0.9064   0.9324  +0.0260       6    0    14   0.0312
+  1000   0.9229   0.9464  +0.0235       5    0    15   0.0625
+```
+
+**Replicated, and larger out of sample** (+0.2035 at k=200 on the holdout against
++0.0911 on the development set) -- the opposite of what selection noise does.
+9-0 at k=200 out of sample, p=0.0039; 14-0 pooled, p=0.0001. Cost $0.9711.
+
+**Adopted.** `gen0_branch_quota` 4/4/4, `generation_allowance [100, 150, ...]`,
+`explain_mechanism` on, on top of consensus allocation.
