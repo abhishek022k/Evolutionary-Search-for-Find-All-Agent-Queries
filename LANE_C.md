@@ -9,8 +9,127 @@ online, a canary is embedded in the data, and this repo is public. Query text,
 document ids and qrels stay on local disk. `collections/trqa/.gitignore` denies
 everything by default; do not weaken it.
 
-Last updated 2026-11-29 (breeder = Sonnet, gen0 included; baselines re-costed;
-evolution currently ties RRF — see section 7; immigrants dropped as not viable).
+Last updated 2026-11-30. **Start at section 0** — it is the current state and the
+index to every results document. Section 7 is the 2026-11-29 snapshot, kept for its
+diagnosis of the 20 Sonnet campaigns; its headline ("evolution ties RRF") was
+superseded the next day by the main campaign and is marked as such below.
+
+---
+
+## 0. Where this stands, and the index (2026-11-30)
+
+### Headline, 50 held-out queries, budget 1,000 entities, oracle judge
+
+```
+ budget     BM25    dense      RRF  evolution   vs RRF   wins  loss  ties   sign p
+    100    30.34    21.38    31.21      35.12    +3.92     27    13    10   0.0385
+    200    44.42    31.38    44.13      52.39    +8.27     34     8     8   0.0001
+    400    59.31    45.30    59.26      68.83    +9.57     33    10     7   0.0006
+    600    68.75    55.18    69.07      76.88    +7.80     28     8    14   0.0012
+    800    74.72    63.19    76.49      81.70    +5.21     24    12    14   0.0652
+   1000    79.39    69.03    80.72      86.33    +5.61     19     9    22   0.0872
+```
+
+Both sides are scored on **entities examined** with identical passage-to-entity
+aggregation. Two earlier errors that flattered us (passage-vs-entity budgeting,
+unaggregated baselines) are fixed; see `eval/RESULTS_trqa_main_campaign.md`.
+
+### The largest single improvement: archive fusion
+
+The loop writes a median of **74 queries and lets 12 vote**. Fusing every query
+ever written — zero labels, zero model, **not one extra API call**, since the
+queries were already paid for — gives, over the same 50 campaigns:
+
+```
+ budget   gen0  archive  archive_w  evolution   archive-evolution   sign p
+    100  35.12    47.39      54.71      35.12             +12.27   0.0000
+    400  63.81    76.10      79.96      68.83              +7.26   0.0000
+   1000  82.35    89.02      90.84      86.33              +2.70   0.0005
+```
+
+`archive_w` weights each query by its realized precision, shrunk toward the corpus
+rate. The implementable online form (`progressive`: at generation *g*, fuse the
+archive so far) is +2.77 at k=400 (p=0.0052) in replay and ran live as
+`progressive_n10` — direction held, 0 fallbacks, $0.8813. Mechanism: **voting is
+decoupled from survival**; `select_elites` still picks breeding parents.
+
+### Adopted configuration (every element measured, none assumed)
+
+| setting | evidence |
+| --- | --- |
+| Sonnet breeder, Sonnet-written gen0 | 12-1 at k=300 over 20 queries vs Haiku |
+| `entity_aggregation: rrf` | +4.6 points; an entity has ~6.89 passages |
+| corrected `exact` branch guidance | the shared guide called the branch complete; it is cut at k |
+| `fuse_population: all` (consensus allocation) | +0.074 at k=100, p=0.0034, replicated 3x |
+| `fuse_population: archive` (new) | +2.70 to +12.27 over the full loop, free |
+| population 12, `generation_allowance [100, 150x6]` | 14-0 at k=200 pooled, p=0.0001 |
+
+Measured and **off**: question seeding, elite tiebreak, `elites_per_branch=0`, free
+branch choice, query history (twice), minimum-agreement threshold, random
+immigrants, random sampling of the retrieved pool, an online feature reranker.
+
+### Index — every TRQA results document
+
+Newest first. All are aggregates only; all state their cost.
+
+| document | settles |
+| --- | --- |
+| `RESULTS_trqa_sweep2.md` | Budget schedule: back-loading is +9.55 at k=100, front-loading significantly worse. Diversity-selected voters are **worse than random** — redundancy is signal, not waste. Free. |
+| `RESULTS_trqa_fusion_sweep.md` | 20 fusion variants. k0=60 near-optimal; ballot truncation badly harmful (-8.54); branch-balancing hurts; dedup null; `votes^1.0` the one open candidate. Free. |
+| `RESULTS_trqa_progressive_live.md` | Archive fusion under real breeding, 10 campaigns, $0.8813. Archive grew 12 -> 61.7, 0 fallbacks, positive at 5 of 6 budgets (n=10, underpowered by design). |
+| `RESULTS_trqa_random_sampling.md` | Reserving budget for random draws: every mix loses, monotone in both knobs. The breeder-feedback pathway is closed too. Free. |
+| `RESULTS_trqa_archive_fusion.md` | **The main result above.** Also documents the vote double-counting bug that nearly produced a wrong headline. Free. |
+| `RESULTS_trqa_feature_ceiling.md` | Oracle in-sample linear fit over 14 label-free features = 91.78 vs evolution 86.33: headroom is real and lives in the ranking, but cannot be learned per query (~20 positives at 0.53% prevalence). Online reranker closed. Free. |
+| `RESULTS_trqa_static_gen0.md` | The missing control. Breeding pays over a static ensemble of the same 12 queries, and what it contributes is **re-ranking, not exploration**: 97.8% of each answer set is reachable at gen 0; 99.1% of breeding's recoveries were already reachable. Free. |
+| `RESULTS_trqa_main_campaign.md` | The headline, 50 queries, $4.9204. Fairness of the comparison, and the caveats. |
+| `RESULTS_trqa_fitness_ablation.md` | `novelty` fitness is the problem, but not in the predicted way: `new_found` collapses 6.89% -> 0.59% while true precision is flat — the collapse is judgment *order*. $2.1813. |
+| `RESULTS_trqa_improvement_arms.md` | Five arms, one worked (consensus allocation). Tests Arnav's PubMed "batch size, not selection" finding here; it does not transfer. $8.38. |
+| `RESULTS_trqa_n20_retest.md` | The step-3 bundle re-tested at n=20. $2.86. |
+| `RESULTS_trqa_immigrants.md` | Stratified random immigrants: viable on PubMed, dead here. Answer-set density predicts the reversal. Free. |
+| `RESULTS_trqa_branch_options.md` | What other branches are worth a slot. Free. |
+| `RESULTS_trqa_baseline_check.md` | Evolution against a correctly-costed BM25 baseline, and the unit problem (passages vs entities). Free. |
+| `RESULTS_trqa_gen0_seeding.md` | Seeding the question verbatim into gen 0. $0.2969. |
+| `RESULTS_trqa_gen0_author.md` | Does the breeder's own gen 0 help? |
+| `RESULTS_trqa_breeder_bakeoff.md` | Haiku vs Sonnet, decision rule fixed before the numbers existed. $0.7054. |
+
+### Two properties that make most of this free
+
+1. **Budget-prefix.** The loop reads `remaining` only as a stop condition, so recall
+   at every k <= budget is recoverable from one run's `judgments.jsonl` (`seq` +
+   `relevant`). No control run has to be paid for — `report_campaign.py:campaign_curve`
+   is the reader.
+2. **Static index.** A query's ranking never changes, so a campaign's rankings can be
+   cached once and replayed against any fusion rule. `replay_fusion_sweep.py` writes
+   that cache; `replay_sweep2.py` reuses it and runs in seconds.
+
+### Still open
+
+- **static-74** (~$0.90 at n=10): separates "more queries" from "evolutionary
+  search". The one control archive fusion creates and does not yet have.
+- **3-branch RRF baseline** (free): `baseline_rrf_by_entity.py` fuses only
+  bm25+dense and ignores the available `exact` branch.
+- **Confirm on the 40 untouched held-out ids**: `votes^1.0` and the back-loaded
+  schedule are hypotheses from sweeps over already-mined campaigns, not results.
+  20 variants over the same 50 campaigns means a Bonferroni threshold of 0.0025.
+- **Score-based fusion** (idea 6): needs `search_scored()` in `engine.py` to surface
+  BM25 scores and faiss distances; the rankings cache holds ranks only.
+- **Extend `progressive` to the remaining 40 ids** (~$3.50) to reach detectable n.
+- The believed-vs-actual **LLM-judge-in-loop** run (~$4.50), still outstanding.
+- **Tell Lanes A and B about archive fusion.** It is a property of consensus fusion,
+  not of TRQA, and costs nothing to try. Sid's PubMed crossover (+2.0 at 250, -1.6
+  at 4,000) means it may reverse there.
+
+### Where the code lives
+
+All TRQA work is confined to `scripts/trqa/` plus markdown in `eval/`. The shared
+files (`evolve.py`, `breeder.py`, `search.py`, `ledger.py`, `embedders.py`) have
+**zero diff** since `220b456`, so Lane A's and Lane B's runs are unaffected. The one
+production change is `fuse_population="archive"` in `scripts/trqa/trqa_loop.py`.
+
+Replay scripts, all free and all reading only cached rankings or finished logs:
+`replay_gen0_static.py`, `replay_archive.py`, `replay_sampling.py`,
+`replay_diversity.py`, `replay_fusion_sweep.py`, `replay_sweep2.py`,
+`feature_ceiling.py`. Each has a docstring giving its exact invocation.
 
 ---
 
@@ -284,7 +403,12 @@ is ~$6.64, not ~$8. **~$28.35 remains.**
 
 ---
 
-## 7. Where the method actually stands on TRQA (2026-11-29)
+## 7. Where the method stood on TRQA (2026-11-29) — superseded, kept for the diagnosis
+
+> **Superseded by section 0.** The "evolution does not win at any budget" headline
+> below predates entity aggregation, consensus allocation and the main campaign;
+> evolution now beats RRF at every budget. The per-generation diagnosis in this
+> section is still accurate and is why those changes were made.
 
 **Against RRF, correctly costed, evolution does not win at any budget.** Paired
 over the 20 bake-off queries (`eval/RESULTS_trqa_baseline_check.md`):

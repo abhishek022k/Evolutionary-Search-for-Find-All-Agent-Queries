@@ -25,7 +25,7 @@ from collections import Counter
 import numpy
 
 from judge import BudgetExhausted, Judge
-from ledger import Ledger, first_rank_per_filing, FOUND
+from ledger import Ledger, first_rank_per_filing, FOUND, REJECTED
 
 STOPWORDS = set("""
 a all also an and any are as at be been being both business businesses but by can companies
@@ -38,6 +38,8 @@ where which who whom why will with would year years you your
 
 # A hyphen or apostrophe must be followed by more letters, so "covid-" tokenizes as
 # "covid". Trailing punctuation inside a phrase makes exact-match queries miss.
+RRF_K = 60   # as in baseline.py, which evolve cannot import (it loads the index)
+
 TOKEN = re.compile(r"[a-z]+(?:['\-][a-z]+)*")
 
 
@@ -212,6 +214,9 @@ class EvolutionRun:
         Fills `results` in place, so a BudgetExhausted part-way through still leaves
         the caller with everything spent up to that point.
         """
+        mode = self.cfg.get("fuse_population")
+        if mode == "all" or (mode == "gen0" and generation == 0):
+            return self._run_fused(population, generation, results)
         depth = self.cfg["judge_depth"]
         # allocate_judgments: every query first judges a small batch, then the rest of
         # the generation's allowance goes where it is working (_allocate).
@@ -225,27 +230,65 @@ class EvolutionRun:
         for query in order:
             # bred_depth: how deep a bred query is judged; gen0 keeps judge_depth.
             q_depth = self.cfg.get("bred_depth", depth) if query.origin == "bred" else depth
-            result = {"query_id": query.query_id, "branch": query.branch,
-                      "query": query.text, "generation": generation,
-                      "origin": query.origin, "parents": query.parents,
-                      "judgments_spent": 0, "new_found": 0, "found_ids": [],
-                      "hits": 0, "filings_reached": 0, "examined": 0, "rediscovered": 0}
-            results[query.query_id] = result
-            hits = self.engine.search(query.branch, query.text, self.cfg["search_k"])
-            result["hits"] = len(hits)
-            result["filings_reached"] = len(first_rank_per_filing(hits))
+            hits, result = self._search(query, generation, results, q_depth)
             if not hits:
                 continue
-            self._observe(hits, query.query_id, generation)
-            top_all = list(first_rank_per_filing(hits))[:q_depth]
-            result["examined"] = len(top_all)
-            result["rediscovered"] = sum(
-                1 for f in top_all if self.ledger.state(f) == FOUND)
             candidates = self.ledger.top_unjudged(hits, batch if allocate else q_depth)
             self._judge_all(candidates, query.query_id, generation, "search", result)
             live.append((query, hits, result))
         if allocate:
             self._allocate(live, depth * len(population), batch, generation)
+        return results
+
+    def _search(self, query, generation, results, depth):
+        """Run one query and record what it reached. Returns (hits, its result row)."""
+        result = {"query_id": query.query_id, "branch": query.branch,
+                  "query": query.text, "generation": generation,
+                  "origin": query.origin, "parents": query.parents,
+                  "judgments_spent": 0, "new_found": 0, "found_ids": [],
+                  "hits": 0, "filings_reached": 0, "examined": 0, "rediscovered": 0}
+        results[query.query_id] = result
+        hits = self.engine.search(query.branch, query.text, self.cfg["search_k"])
+        result["hits"] = len(hits)
+        result["filings_reached"] = len(first_rank_per_filing(hits))
+        if hits:
+            self._observe(hits, query.query_id, generation)
+            top_all = list(first_rank_per_filing(hits))[:depth]
+            result["examined"] = len(top_all)
+            result["rediscovered"] = sum(
+                1 for f in top_all if self.ledger.state(f) == FOUND)
+        return hits, result
+
+    def _run_fused(self, population, generation, results):
+        """fuse_population ("gen0" or "all"): judge the population's consensus.
+
+        Ported from scripts/trqa/trqa_loop.py, TRQA's one significant win (+0.074 at
+        k=100, p=0.0034). The default lets each query judge its own top judge_depth,
+        so a filing four queries rank highly gets no more priority than one a single
+        query likes. Here every query's filing ranking is fused with RRF and the top
+        unjudged filings of the fused list are judged, in the same total allowance
+        (judge_depth x population; bred_depth and allocate_judgments do not apply).
+        Each judgment is credited to the query that ranked that filing best, so
+        novelty fitness and per-branch elites work unchanged.
+        """
+        depth = self.cfg["judge_depth"]
+        score, owner, best, all_hits = Counter(), {}, {}, {}
+        for query in population:
+            hits, _result = self._search(query, generation, results, depth)
+            all_hits[query.query_id] = hits
+            for filing_id, rank in first_rank_per_filing(hits).items():
+                score[filing_id] += 1.0 / (RRF_K + rank)
+                if rank < best.get(filing_id, math.inf):
+                    best[filing_id], owner[filing_id] = rank, query.query_id
+        fused = [f for f in sorted(score, key=lambda f: (-score[f], f))
+                 if self.ledger.state(f) not in (FOUND, REJECTED)]
+        for filing_id in fused[:depth * len(population)]:
+            self._judge_all([filing_id], owner[filing_id], generation, "search",
+                            results[owner[filing_id]])
+        # A query can be credited nothing while still voting with unjudged results;
+        # select_elites must not cull it as exhausted (84 of 144 slots, stub check).
+        for query_id, hits in all_hits.items():
+            results[query_id]["unjudged_left"] = bool(self.ledger.top_unjudged(hits, 1))
         return results
 
     def _allocate(self, live, allowance, batch, generation):
@@ -496,7 +539,8 @@ class EvolutionRun:
             # tiebreak and hold the slot forever. Drop it and let the breeder have the
             # slot instead: run() sizes the next batch from how many elites survive.
             live = [q for q in by_branch[branch]
-                    if results[q.query_id]["judgments_spent"] > 0]
+                    if results[q.query_id]["judgments_spent"] > 0
+                    or results[q.query_id].get("unjudged_left")]
             ranked = sorted(
                 live,
                 key=lambda q: (-self.fitness(results[q.query_id]),

@@ -1,0 +1,8 @@
+[
+  {"query_id": "q1", "branch": "bm25", "query": "protein kinase inhibitor treatment"},
+  {"query_id": "q2", "branch": "bm25", "query": "small molecule inhibitors of kinase activity"},
+  {"query_id": "q3", "branch": "embedding", "query": "agents that inhibit protein kinases"},
+  {"query_id": "q4", "branch": "embedding", "query": "treatment with a tyrosine kinase inhibitor in patients"},
+  {"query_id": "q5", "branch": "exact", "query": "kinase inhibitor"},
+  {"query_id": "q6", "branch": "exact", "query": "tyrosine kinase"}
+]

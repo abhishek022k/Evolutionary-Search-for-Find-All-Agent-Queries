@@ -1,0 +1,8 @@
+[
+  {"query_id": "q1", "branch": "bm25", "query": "glucose lowering drugs in diabetes treatment"},
+  {"query_id": "q2", "branch": "bm25", "query": "oral antidiabetic agents reduce blood glucose"},
+  {"query_id": "q3", "branch": "embedding", "query": "substances which lower blood glucose levels"},
+  {"query_id": "q4", "branch": "embedding", "query": "patients with type 2 diabetes treated with glucose-lowering medication"},
+  {"query_id": "q5", "branch": "exact", "query": "antidiabetic"},
+  {"query_id": "q6", "branch": "exact", "query": "glucose-lowering"}
+]

@@ -1,37 +1,117 @@
-# Evolutionary-Search-for-Find-All-Agent-Queries
-Course Project for CS839 - Next Generation Systems
+# Evolutionary Search for "Find All" Agent Queries
 
-## Retrieval status
+Course project for CS839, Next Generation Data Systems.
 
-Search, the ledger, the simulated judge and the baseline work end to end on the real collection, tested so far with fake labels only.
+## Where things are
 
-| Still needed | From |
+| | |
 |---|---|
-| Full labels file and final question | A |
-| Generation 0 queries | A |
-| Confirmation that `filings.jsonl` matches (see below) | A |
-| Replacing the mock `search()` with these modules | C |
+| Standing spec | `endterm_plan.md` |
+| Lane C (TRQA) — current state and the index to every experiment | **`LANE_C.md` section 0** |
+| PubMed (Lanes A and B) — summary box, then every experiment and its confidence interval | **`eval/RESULTS_endterm_stage1.md`** |
+| All results documents | `eval/RESULTS*.md` (aggregates only, each states its cost) |
 
-## Retrieval setup
+**TRQA data never enters this repo.** Its authors ask that no examples appear
+online, a canary is embedded in the data, and this repository is public: query
+text, document ids and qrels stay on local disk under `collections/trqa/`, whose
+`.gitignore` denies everything by default.
 
-Needs Python 3.10–3.14 (`faiss-cpu` does not support 3.15). Run everything from the repo root.
+**The question.** For "find all X" questions, where recall is what matters, does a
+population of search queries, bred by an LLM and selected for *new* relevant documents
+per judgment, find more of them than static retrieval or a single rewriting agent, at
+the same judgment budget?
+
+**Where it stands** (details in [`eval/RESULTS_endterm_stage1.md`](eval/RESULTS_endterm_stage1.md)):
+on PubMed, iterating beats static RRF fusion by 11 recall points at 4,000 judgments
+(+10.9 [+7.4, +14.6], 10 questions, all 30 question-seed pairs, p = 0.002). At equal LLM calls a single LLM rewriter beats evolution by 2.1 points
+([+0.8, +3.5], 10 questions, p = 0.004); showing the breeder its query history does not
+close that gap.
+
+## Layout
+
+| path | what |
+|---|---|
+| `search.py`, `embedders.py` | BM25, embedding (bge-small, faiss) and exact-phrase branches |
+| `judge.py`, `ledger.py` | oracle judge behind a budget; per-run record of every document |
+| `evolve.py`, `breeder.py` | the evolution loop and the LLM (or stub) breeder |
+| `run_evolution.py`, `baseline.py` | run an evolution arm / the RRF baseline into `eval/runs/<id>/` |
+| `collections/{sec,pubmed,trqa}/` | one config per collection; data is gitignored and rebuilt by scripts |
+| `scripts/`, `scripts/pubmed/`, `scripts/trqa/` | collection builders, analyses, tests |
+| `eval/` | write-ups (`RESULTS_*.md`), `paired_ci.py`, `branch_yield.py`, `plot_recall.py`, `report.py` |
+| `endterm_plan.md`, `LANE_C.md` | the plan, by lane; Lane C's live tracker |
+
+| collection | documents | questions | labels |
+|---|---:|---|---|
+| SEC 10-K filings | 3,000 | 1 | Haiku-labelled (midterm) |
+| PubMed abstracts | 72,297 | 10 | MeSH, exploded (gold, free) |
+| TRQA ecommerce | 3.28M passages | 900 | KB-derived; never committed, see `collections/trqa/README.md` |
+
+## Setup
+
+Python 3.10-3.14 (`faiss-cpu` does not support 3.15). Run everything from the repo root.
 
 ```
 python3.12 -m venv .venv
 .venv/bin/pip install -r requirements.txt
+```
+
+**Import `search` or `embedders` before anything that imports `torch`.** On macOS,
+loading faiss after torch segfaults. These modules raise an error if the order is wrong.
+
+## Run PubMed end to end (free with `--stub`)
+
+```
+bash scripts/pubmed/fetch_pubmed.sh            # 4 baseline files, md5-checked, 185 MB
+bash scripts/pubmed/fetch_mesh.sh              # MeSH 2026 descriptors, 17 MB
+.venv/bin/python scripts/pubmed/build_collection.py              # filings + labels, ~1 min
+.venv/bin/python scripts/build_index.py --config collections/pubmed/config.json   # ~15-25 min, once
+.venv/bin/python run_evolution.py --config collections/pubmed/config.json --stub \
+    --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json
+.venv/bin/python baseline.py --config collections/pubmed/config.json \
+    --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json
+```
+
+Drop `--stub` to breed with Claude (needs `ANTHROPIC_API_KEY` in `.env`, see
+`.env.example`). `run_evolution.py --help` lists the ablation and component switches.
+More in [`collections/pubmed/README.md`](collections/pubmed/README.md).
+
+## Rebuild the reported numbers
+
+PubMed run logs are committed xz-compressed (`eval/runs/` is otherwise gitignored).
+
+```
+find eval/runs -name '*.jsonl.xz' -exec xz -dk {} +
+.venv/bin/python eval/paired_ci.py          # paired 95% CIs for every PubMed comparison
+```
+
+To commit a new run's logs: `xz -k eval/runs/<id>/{judgments,queries,generations}.jsonl`,
+then `git add -f eval/runs/<id>/*.xz eval/runs/<id>/*.json`. Never add TRQA runs: this
+repository is public and TRQA's authors ask that no examples appear online.
+
+## Tests
+
+No network, model download or API key needed:
+
+```
+for t in scripts/test_*.py; do .venv/bin/python $t; done
+```
+
+## SEC collection (midterm)
+
+```
 .venv/bin/python scripts/download_raw.py       # about 2 GB
 .venv/bin/python scripts/select_filings.py     # same seed, same 3,000 filings
 .venv/bin/python scripts/build_index.py --pilot   # 200 filings, about 4 minutes
 .venv/bin/python scripts/fake_collection.py --pilot-labels   # fake labels for testing only
 ```
 
-`scripts/build_index.py` without `--pilot` builds the full index. It took about 85 minutes on an M3 laptop, nearly all of it embedding, and resumes if interrupted.
+`scripts/build_index.py` without `--pilot` builds the full index. It took about 85 minutes
+on an M3 laptop, nearly all of it embedding, and resumes if interrupted.
 
-To check you have the same filings, run `shasum -a 256 data/processed/filings.jsonl`. It should print `9800a8c9b9c5fc6e9606e9dd48f2d27d6c262109bf21f7989f9c4d3f7d723386`. This has not yet been compared with A's original file. All 37 filing IDs in A's pilot reports are in this selection, which checks the IDs but not the text.
+To check you have the same filings, run `shasum -a 256 collections/sec/data/filings.jsonl`.
+It should print `9800a8c9b9c5fc6e9606e9dd48f2d27d6c262109bf21f7989f9c4d3f7d723386`.
 
-**Import `search` or `embedders` before anything that imports `torch`.** On macOS, loading faiss after torch segfaults. These modules raise an error if the order is wrong.
-
-## Using search, the judge and the ledger
+### Using search, the judge and the ledger
 
 ```python
 from search import SearchEngine, first_rank_per_filing   # first, before torch
@@ -39,10 +119,10 @@ from judge import BudgetExhausted, Judge, load_labels
 from ledger import Ledger
 import json
 
-cfg = json.load(open("config.json"))
-pilot = set(open("data/processed/pilot_ids.txt").read().split())
-engine = SearchEngine(cfg, index_dir="index/pilot", subset_ids=pilot)   # full index: SearchEngine(cfg)
-labels = load_labels("data/processed/fake_labels_pilot.jsonl", "fake_question")
+cfg = json.load(open("collections/sec/config.json"))
+pilot = set(open("collections/sec/data/pilot_ids.txt").read().split())
+engine = SearchEngine(cfg, index_dir="collections/sec/index/pilot", subset_ids=pilot)   # full index: SearchEngine(cfg)
+labels = load_labels("collections/sec/data/fake_labels_pilot.jsonl", "fake_question")
 judge = Judge(labels, budget=300)
 ledger = Ledger(sorted(pilot), log_dir="eval/runs/my_run")   # one per run; the folder must be new
 
@@ -64,9 +144,9 @@ For the full index, `search(branch, query, k=2000)` from `search.py` is the agre
 
 A filing with no successful label raises `UnlabeledFiling` when judged. It never counts as not relevant.
 
-## Handing over labels
+### Handing over labels
 
-Set `labels_path` and `question_id` in `config.json`, and save the Generation 0 queries as `data/processed/gen0_queries.json`, a list of `{"query_id", "branch", "query"}`. Then:
+Set `labels_path` and `question_id` in `collections/sec/config.json`, and save the Generation 0 queries as `collections/sec/gen0.json`, a list of `{"query_id", "branch", "query"}`. Then:
 
 ```
 .venv/bin/python scripts/check_handoff.py
@@ -77,7 +157,7 @@ Set `labels_path` and `question_id` in `config.json`, and save the Generation 0 
 
 Labels never touch the index. Changing `sections` or `index_type` only needs `scripts/build_index.py` rerun, which took about 30 seconds with no re-embedding.
 
-## Changes from the POC plan
+### Changes from the POC plan
 
 **Built this way:**
 
@@ -100,7 +180,7 @@ Labels never touch the index. Changing `sections` or `index_type` only needs `sc
 - **Report unreachable mass at several depths** (top 100, 250, 500 and 1,000 chunks). Even in chunks, one query reaches many filings (see below), so a single cutoff could make unreachable mass look small. This only changes the evaluation script.
 - **The baseline spends the whole budget.** Generation 0 at 50 judgments per query only uses 250–400, so `baseline.py` judges down a reciprocal rank fusion of the Generation 0 rankings until the budget ends.
 
-## Measurements
+### Measurements
 
 Full index: 3,000 filings and 270,029 chunks (median 84 per filing, maximum 394). In a sample of 2,000 chunks, the median is 366 tokens and 0.1% exceed the 512-token limit.
 
@@ -122,13 +202,3 @@ HNSW comparison, from the run before switching (`hnsw_m` 32, `ef_search` 2500), 
 Paraphrase check, where each query has no exact-phrase match: chunks mentioning the target topic among the top 10 embedding results were 10/10 for cyber breaches, 9/10 for interest rates and 3/10 for telehealth. Telehealth is usually a passing mention inside a 300-word chunk.
 
 Regenerate these with `.venv/bin/python scripts/check_index.py` (add `--pilot` for the 200-filing index).
-
-## Tests
-
-No network or model download needed:
-
-```
-.venv/bin/python scripts/test_judge_ledger.py
-.venv/bin/python scripts/test_search.py
-.venv/bin/python scripts/test_baseline.py
-```

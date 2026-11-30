@@ -1,5 +1,5 @@
 # Rebuildable downloads: PubMed baseline XML (185 MB) and the NLM MeSH files
-# (33 MB). Fetch with scripts/pubmed/fetch_mesh.sh and fetch_pubmed.sh.
+# (17 MB). Fetch with scripts/pubmed/fetch_mesh.sh and fetch_pubmed.sh.
 data/
 mesh/
 index/

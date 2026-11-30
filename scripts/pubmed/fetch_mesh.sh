@@ -1,32 +1,37 @@
 #!/bin/bash
-# Fetch the two NLM MeSH files the PubMed answer key needs.
+# Fetch the NLM MeSH descriptor file the PubMed answer key needs.
 #
-# READ THIS BEFORE "FIXING" THE URLs. nlmpubs.nlm.nih.gov serves a 16 KB HTML
-# page with HTTP 200 for any path that does not exist -- it does NOT 404. So a
-# wrong URL silently yields an HTML file named mtrees2025.bin, and the first
-# sign of trouble is zero descriptors parsed. The paths below were found by
-# walking the directory listings and are correct as of 2026-11-26.
+# MeSH 2026, because the pubmed26 baseline is indexed with it: under 2025, 1,135
+# abstracts carried 103 descriptors (e.g. "Gulf of America", "Bacillota") the key
+# could not see. Rebuilt under 2026 on 2026-11-29, the four keys and every label
+# file came out byte-identical, so no earlier number moves.
 #
-#   mtrees2025.bin  2.7 MB   "Descriptor Name;TreeNumber", one per line
-#   d2025.bin        30 MB   full descriptor records, including "PA = " lines
+#   desc2026.gz  17 MB  every descriptor: name, tree numbers, PharmacologicalAction,
+#                       entry terms. NLM publishes 2026 as XML only (no .bin files).
 #
-# 2026 is not published yet. 2025 is correct for our 2016-2018 papers.
+# READ THIS BEFORE "FIXING" THE URL. nlmpubs.nlm.nih.gov serves a 16 KB HTML page
+# with HTTP 200 for any path that does not exist -- it does NOT 404. So a wrong URL
+# silently yields an HTML file named desc2026.gz; the gzip check below catches it.
+# MESH_FILES/ holds the current year; once 2027 lands, 2026 moves to 2026/.
 set -e
 DIR="${PUBMED_DIR:-collections/pubmed}/mesh"
-BASE="https://nlmpubs.nlm.nih.gov/projects/mesh/2025"
+OUT="$DIR/desc2026.gz"
+WANT=ccd4d0d33bebfd4c836a59e7dd0c635b1d4e20c4f5a6abc55e2eb0ba4c8716dd   # the file the labels were verified with
 mkdir -p "$DIR"
-for f in "meshtrees/mtrees2025.bin" "asciimesh/d2025.bin"; do
-  out="$DIR/$(basename "$f")"
-  [ -s "$out" ] && { echo "have $out"; continue; }
-  echo "fetching $f"
-  curl -sS -L --max-time 300 -o "$out" "$BASE/$f"
-  # the HTML-instead-of-data trap
-  if file -b "$out" | grep -qi html; then
-    echo "ERROR: $out is HTML, not data. The path moved again -- browse" >&2
-    echo "       $BASE/ and find the new location." >&2
-    rm -f "$out"; exit 1
-  fi
-  echo "  ok: $(wc -l < "$out") lines"
-done
+if ! gzip -t "$OUT" 2>/dev/null; then
+  for base in MESH_FILES 2026; do
+    echo "fetching $base/xmlmesh/desc2026.gz"
+    curl -sS -L --max-time 600 -o "$OUT" "https://nlmpubs.nlm.nih.gov/projects/mesh/$base/xmlmesh/desc2026.gz"
+    gzip -t "$OUT" 2>/dev/null && break
+    rm -f "$OUT"
+  done
+  [ -s "$OUT" ] || { echo "ERROR: no desc2026.gz at either path. Browse" \
+    "https://nlmpubs.nlm.nih.gov/projects/mesh/ and find it." >&2; exit 1; }
+fi
+GOT="$(shasum -a 256 "$OUT" | cut -d' ' -f1)"
+if [ "$GOT" != "$WANT" ]; then
+  echo "WARNING: $OUT is not the file the labels were verified with (NLM reissued it)." >&2
+  echo "         Rebuild into a scratch PUBMED_DIR and cmp the label files before use." >&2
+fi
 echo "done. Sanity check: 'Anti-Bacterial Agents' should be D27.505.954.122.085"
-grep -m1 "Anti-Bacterial Agents;" "$DIR/mtrees2025.bin" || true
+gzip -dc "$OUT" | grep -m1 -o "D27.505.954.122.085" || true

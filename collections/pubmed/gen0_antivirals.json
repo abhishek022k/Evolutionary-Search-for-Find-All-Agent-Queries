@@ -1,0 +1,8 @@
+[
+  {"query_id": "q1", "branch": "bm25", "query": "antiviral drug therapy for viral infection"},
+  {"query_id": "q2", "branch": "bm25", "query": "inhibition of viral replication by antiviral compounds"},
+  {"query_id": "q3", "branch": "embedding", "query": "agents used to prevent or treat virus diseases"},
+  {"query_id": "q4", "branch": "embedding", "query": "the compound inhibited viral replication in infected cells"},
+  {"query_id": "q5", "branch": "exact", "query": "antiviral"},
+  {"query_id": "q6", "branch": "exact", "query": "viral replication"}
+]

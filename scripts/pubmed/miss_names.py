@@ -16,25 +16,17 @@ import json
 import re
 import sys
 
+from mesh_key import records
+
 ROOT = "collections/pubmed"
 # Class-level words: a search for the general concept already uses these.
 GENERAL = re.compile(r"\b(antibiotics?|antibacterials?|anti-bacterials?|antimicrobials?|"
                      r"bactericidal|bacteriostatic)\b")
 
 
-def mesh_terms(path=f"{ROOT}/mesh/d2025.bin"):
-    """{descriptor name: [name and entry terms]} from the MeSH ASCII descriptor file."""
-    terms, name = {}, None
-    for line in open(path, encoding="utf-8", errors="replace"):
-        line = line.rstrip("\n")
-        if line == "*NEWRECORD":
-            name = None
-        elif line.startswith("MH = "):
-            name = line[5:]
-            terms[name] = [name]
-        elif name and (line.startswith("ENTRY = ") or line.startswith("PRINT ENTRY = ")):
-            terms[name].append(line.split(" = ", 1)[1].split("|")[0])
-    return terms
+def mesh_terms():
+    """{descriptor name: [name and entry terms]} from the MeSH descriptor file."""
+    return {name: [name] + terms for name, _trees, _pa, terms in records()}
 
 
 def names_in(text, patterns):
