@@ -1,6 +1,19 @@
 # Evolutionary-Search-for-Find-All-Agent-Queries
 Course Project for CS839 - Next Generation Systems
 
+## Where things are
+
+| | |
+|---|---|
+| Standing spec | `endterm_plan.md` |
+| Lane C (TRQA) — current state and the index to every experiment | **`LANE_C.md` section 0** |
+| All results documents | `eval/RESULTS*.md` (aggregates only, each states its cost) |
+
+**TRQA data never enters this repo.** Its authors ask that no examples appear
+online, a canary is embedded in the data, and this repository is public: query
+text, document ids and qrels stay on local disk under `collections/trqa/`, whose
+`.gitignore` denies everything by default.
+
 ## Retrieval status
 
 Search, the ledger, the simulated judge and the baseline work end to end on the real collection, tested so far with fake labels only.
