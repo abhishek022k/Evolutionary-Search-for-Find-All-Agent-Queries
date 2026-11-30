@@ -203,8 +203,31 @@ evolution).
 ![mean recall over 10 questions](results/f1_pubmed10_mean.png)
 ![per question](results/f1_pubmed10_panels.png)
 
-The rewriter's lead is a late one: +0.3 [−0.9, +1.5] at 1,000, +1.6 [+0.6, +2.7] at
-2,000, +2.1 [+0.8, +3.5] at 4,000 (`paired_ci.py rw3 haiku_ctl`).
+**Rewriter minus evolution every 500 judgments** (Haiku, 10 questions x 3 seeds; Sonnet,
+4 questions x 1 seed; mean recall in brackets, evolution / rewriter):
+
+| judgments | Haiku diff | 95% CI | p | Haiku recall | Sonnet diff | Sonnet recall |
+|---:|---:|---|---:|---|---:|---|
+| 500 | +0.3 | [−0.6, +1.3] | 0.36 | 30.1 / 30.4 | +0.7 | 33.8 / 34.5 |
+| 1,000 | +0.3 | [−0.9, +1.5] | 0.54 | 46.3 / 46.5 | −1.6 | 56.4 / 54.8 |
+| 1,500 | +0.7 | [−0.3, +1.8] | 0.08 | 56.5 / 57.2 | −1.6 | 67.9 / 66.3 |
+| 2,000 | **+1.6** | [+0.6, +2.7] | **0.010** | 63.3 / 64.9 | −2.5 | 75.2 / 72.7 |
+| 2,500 | +1.3 | [−0.1, +2.6] | 0.07 | 68.5 / 69.8 | −1.4 | 79.9 / 78.4 |
+| 3,000 | +1.1 | [−0.2, +2.4] | 0.07 | 72.7 / 73.8 | −0.7 | 83.1 / 82.4 |
+| 3,500 | +1.1 | [−0.1, +2.3] | 0.08 | 75.7 / 76.8 | −0.3 | 85.4 / 85.1 |
+| 4,000 | **+2.1** | [+0.8, +3.5] | **0.004** | 78.1 / 80.2 | +1.7 | 86.6 / 88.3 |
+
+**Caveat: much of the last 500 is our replay rule, not written queries.** The capped
+rewriter runs out of writer calls near the end (Haiku: replay starts at a median of
+3,573 judgments, in 29 of 30 runs; Sonnet: 2 of 4 runs) and then re-runs its past query
+with the best latest yield, with no LLM call. In judgments 3,500-4,000 the Haiku
+rewriter spends 64% of its judgments on replays, which find 9 per 100 against 6 for
+freshly written queries; overall it finds 7.8 per 100 there against evolution's 5.4
+(Sonnet: 8.1 against 2.5, replays at 23 per 100). So the jump from +1.1 at 3,500 to +2.1
+at 4,000 (Haiku), and the Sonnet flip from −0.3 to +1.7, coincide with replaying the
+best old query, an elite-like rule. Before replay starts, the rewriter is +1.1 to +1.6
+ahead with Haiku (significant only at 2,000) and behind with Sonnet. Report the
+4,000-judgment lead with this caveat.
 
 ## T2 over 10 questions: novelty fitness off and population 12 — both null (Haiku, paid)
 
