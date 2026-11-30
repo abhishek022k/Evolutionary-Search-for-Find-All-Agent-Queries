@@ -633,3 +633,45 @@ Splitting the budget loses 6-9 points on every question: the late judgments of o
 run are worth more than the early judgments of a second. (Separate runs re-judge some of
 the same abstracts, which a shared-ledger island model would not; that cannot close a
 gap this size.)
+
+---
+
+## Confidence intervals for the PubMed comparisons (free)
+
+Run 2026-11-29 with `eval/paired_ci.py`, from the committed logs. Every comparison
+above was decided from seed min-max ranges; this puts a 95% interval on each. Pairs
+are matched by question and seed. The CI resamples questions, then seeds within each
+question. `p` is an exact sign-flip test over the 4 per-question means: **with 4
+questions the smallest two-sided p possible is 0.125**, so no PubMed comparison can be
+called significant at the question level, however large it is. Lane A arms (`evo`,
+`rw1`, `rw3`) have per-seed recall only at 4,000 (`summary.json`), so their rows are
+4,000 only. `sonnet` is one seed per question, so its interval holds question
+variance only, not seed variance.
+
+| A minus B | budget | mean (points) | 95% CI | p (sign-flip, 4 q) | A ahead | per question: water / suscept. / antibact. / combo |
+|---|---:|---:|---|---:|---:|---|
+| evo − rrf | 4,000 | +11.2 | [+7.0, +15.2] | 0.125 | 12/12 | +16.8 / +10.0 / +12.5 / +5.3 |
+| sonnet − rrf | 1,000 | +10.5 | [+6.3, +14.4] | 0.125 | 4/4 | +14.2 / +9.6 / +3.7 / +14.6 |
+| sonnet − rrf | 2,000 | +14.5 | [+10.8, +18.5] | 0.125 | 4/4 | +20.3 / +15.4 / +9.2 / +13.1 |
+| sonnet − rrf | 4,000 | +13.7 | [+10.4, +16.9] | 0.125 | 4/4 | +17.8 / +16.0 / +10.4 / +10.4 |
+| rw3 − evo | 4,000 | +2.1 | [+0.3, +3.9] | 0.125 | 9/12 | +1.2 / +4.6 / +0.5 / +2.1 |
+| rw1 − evo | 4,000 | -2.2 | [-5.5, +0.7] | 0.500 | 4/12 | -7.0 / +0.8 / -2.5 / +0.0 |
+| hist − evo | 4,000 | +2.0 | [-0.1, +4.0] | 0.250 | 8/12 | -0.4 / +4.8 / +1.3 / +2.1 |
+| hist − rw3 | 4,000 | -0.2 | [-1.6, +1.5] | 0.875 | 5/12 | -1.6 / +0.2 / +0.8 / -0.1 |
+| no_survivors − evo | 4,000 | +0.1 | [-2.0, +2.3] | 0.875 | 6/12 | -1.6 / +2.1 / -1.9 / +1.7 |
+| d50 − evo | 4,000 | -2.6 | [-5.7, -0.2] | 0.125 | 2/12 | -1.9 / -0.1 / -7.3 / -1.0 |
+| sonnet_hist − sonnet | 1,000 | -0.8 | [-2.9, +1.1] | 0.625 | 1/4 | -0.7 / +1.7 / -0.5 / -3.8 |
+| sonnet_hist − sonnet | 2,000 | -0.4 | [-2.5, +1.9] | 1.000 | 2/4 | +0.2 / +3.2 / -2.8 / -2.2 |
+| sonnet_hist − sonnet | 4,000 | +0.3 | [-0.3, +1.0] | 0.750 | 2/4 | +0.0 / -0.5 / +1.3 / +0.2 |
+
+1. **Iterating beats static fusion, by a margin no seed or question flips.** Evolution
+   over RRF: +11.2 [+7.0, +15.2], ahead on all 12 pairs; Sonnet: +13.7 [+10.4, +16.9].
+2. **The rewriter's lead over evolution is real but small:** 3 per call, +2.1
+   [+0.3, +3.9]. The 1-per-call rewriter is not ahead (−2.2 [−5.5, +0.7]).
+3. **History in the prompt closes that gap, and nothing else does:** history vs
+   rewriter −0.2 [−1.6, +1.5]; history vs evolution +2.0 [−0.1, +4.0], which touches
+   zero. No survivors ties (+0.1 [−2.0, +2.3]); 50-deep is worse (−2.6 [−5.7, −0.2]).
+4. **History does nothing for Sonnet** at any budget (+0.3 [−0.3, +1.0] at 4,000).
+
+Reproduce: `find eval/runs -name '*.jsonl.xz' -exec xz -dk {} +`, then
+`.venv/bin/python eval/paired_ci.py` (or `paired_ci.py <armA> <armB>`).
