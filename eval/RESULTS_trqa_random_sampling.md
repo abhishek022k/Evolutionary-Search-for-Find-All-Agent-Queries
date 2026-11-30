@@ -121,3 +121,48 @@ The cheap precondition to check first: how many relevant entities does sampling
 find that consensus@1000 misses at all, and are they lexically distinct from the
 ones already found? If they are near-duplicates of known positives, the breeder
 learns nothing from them and the mechanism cannot pay.
+
+## The breeder-feedback mechanism, measured (free)
+
+`scripts/trqa/replay_diversity.py`, 50 campaigns, generation-0 voters.
+
+Amplify's findings already feed the breeder's context, so sampled positives could
+in principle pay back indirectly -- through better queries in later generations
+rather than through the sampled judgments themselves. The straightforward form was
+already contradicted (the mix is behind at every budget, so it hands the breeder
+FEWER positives). What remained was diversity: the same or fewer positives, but
+spread over more of the space, giving better raw material per example.
+
+Diversity of the positives held at the moment generation 1 and generation 2 would
+breed. `spread` is mean pairwise cosine distance among them, `radius` their mean
+distance to their own centroid.
+
+```
+positives held at judgment 200                 positives held at judgment 400
+ arm             n pos   spread  radius  uniq   arm             n pos   spread  radius  uniq
+ cons            11.64   0.1091  0.0481     -   cons            15.58   0.1116  0.0511     -
+ mix D200  10%   11.32   0.1089  0.0478  0.10   mix D200  10%   15.30   0.1114  0.0509  0.12
+ mix D200  25%   10.68   0.1081  0.0476  0.34   mix D200  25%   14.72   0.1113  0.0507  0.26
+ mix D2000 10%   11.24   0.1087  0.0477  0.06   mix D2000 10%   15.20   0.1114  0.0509  0.16
+ mix D2000 25%   10.46   0.1078  0.0472  0.22   mix D2000 25%   14.40   0.1107  0.0503  0.24
+ cons@n          11.73   0.1118  0.0488     -   cons@n          15.71   0.1118  0.0509     -
+```
+
+**The mechanism has no raw material.** `uniq` -- relevant entities the mix found
+that consensus had not found by the same point -- is **0.06 to 0.34 per campaign**.
+In most campaigns random sampling finds not one positive that consensus was going
+to miss. There is nothing novel to show the breeder.
+
+And the positives it does hold are **not more diverse**. Every mix has spread and
+radius marginally *below* consensus, in the same direction at both checkpoints,
+while also holding fewer positives. The hypothesis required them to be more spread
+out; they are not.
+
+So at the moment it breeds, the sampling arm hands the breeder fewer positives,
+no more diverse, essentially none of them new. The indirect pathway is closed
+without a live run.
+
+Caveat on `cons@n`: it is restricted to campaigns where the matched count is
+attainable, so it averages over a different campaign subset -- which is why its
+`n` slightly exceeds `cons`. The clean comparison is `cons` against each `mix`,
+both over all 50 campaigns, and it is a null.
