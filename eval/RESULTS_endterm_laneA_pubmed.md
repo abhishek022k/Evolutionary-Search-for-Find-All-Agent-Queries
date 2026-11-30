@@ -4,9 +4,9 @@ Run 2026-11-29 by Arnav. Code at `f82e9ae` (the default loop; Sid has since chec
 that the default still reproduces old runs judgment-for-judgment, and the rewriter
 tests pass on `a9d661b`). PubMed, budget 4,000, **Haiku 5.5** as breeder/writer for
 every arm, seeds 1-3, same `gen0_<question>.json` for every arm, same judge, same
-amplify. **Lane A paid total: $8.76** (135 runs; $7.21 for T1/T2 on 4 questions, $0.16
-for the RAAC-inspired arm, $1.39 for the two T2 ablations on 10 questions) — over the
-~$5 the plan allotted.
+amplify. **Lane A paid total: $10.76** (139 runs; $7.21 for T1/T2 on 4 questions, $0.16
+for the RAAC-inspired arm, $1.39 for the two T2 ablations on 10 questions, $2.00 for the
+Sonnet rewriter check) — over the ~$5 the plan allotted.
 
 > **Update 2026-11-30.** Sid ran evolution, history and this file's 3-per-call rewriter
 > on 6 more PubMed questions (`RESULTS_endterm_stage1.md`, top box and last sections).
@@ -259,6 +259,38 @@ PUBMED_LABELS=<same file> .venv/bin/python eval/paired_ci.py p12 haiku_ctl
 .venv/bin/python eval/plot_pubmed10.py --extra raw p12 --out-prefix eval/results/t2_pubmed10
 ```
 
+## Sonnet check: rewriter vs evolution with the stronger model (paid)
+
+Run 2026-11-30. The 3-per-call rewriter with Sonnet 5.5, next to Sid's Sonnet evolution
+runs: same seed (2020), gen0, settings and budget, writer calls capped at each evolution
+run's count (26 / 27 / 26 / 28). Run ids `pubmed_rw150x3c_sonnet_<q>_s2020`. 4 runs,
+**$2.00**, 0 fallbacks.
+
+| question | Sonnet rewriter | Sonnet evolution | difference | rewriter calls / $ | evolution calls / $ |
+|---|---:|---:|---:|---|---|
+| water_pollutants | 569 (95.3) | 572 (95.8) | −3 | 23 / 0.40 | 26 / 0.36 |
+| susceptibility_testing | 548 (92.6) | 538 (90.9) | +10 | 28 / 0.53 | 27 / 0.40 |
+| antibacterials | 1,353 (73.5) | 1,244 (67.6) | **+109** | 26 / 0.49 | 26 / 0.40 |
+| combination_chemo | 414 (91.8) | 415 (92.0) | −1 | 27 / 0.58 | 28 / 0.45 |
+
+Paired (`paired_ci.py sonnet_rw3 sonnet`), rewriter minus evolution, recall points:
+
+| budget | 500 | 1,000 | 2,000 | 4,000 |
+|---|---:|---:|---:|---:|
+| mean | +0.7 | −1.6 | −2.5 [−4.2, −0.8] | **+1.7 [−0.4, +4.4]** |
+
+1. **Same direction as Haiku at 4,000, not conclusive.** +1.7 against Haiku's +2.1, but
+   it comes from one question (`antibacterials`, +109 papers); the other three are
+   within ±10 papers. One seed per question and 4 questions (p floor 0.125).
+2. **The middle of the run differs.** With Sonnet, evolution is ahead at 1,000-2,000
+   (−2.5 at 2,000) and the rewriter overtakes late; with Haiku the rewriter leads from
+   2,000 on.
+3. **Sonnet helps the rewriter more than evolution at 4,000:** Sonnet rewriter − Haiku
+   rewriter +2.1 [+0.2, +3.5], against Sonnet − Haiku evolution +2.5 [−0.7, +5.7].
+   Both cost ~16x more per run for ~2 points.
+4. **Tokens:** the Sonnet rewriter reads 1.45x Sonnet evolution's input tokens (213k vs
+   148k on average) and costs 1.25x, as with Haiku.
+
 ## Open — suggested next
 
 - **Every arm stagnates the same way:** search yield falls from ~0.33 per judgment
@@ -266,8 +298,6 @@ PUBMED_LABELS=<same file> .venv/bin/python eval/paired_ci.py p12 haiku_ctl
   found. On `antibacterials` Sid finds that the 232 papers no run reaches are mostly
   key noise (sirolimus and other incidental antibacterials). A single run's other misses
   are found by other runs, but splitting the budget across runs loses 6-9 points.
-- **Does the rewriter's edge hold with Sonnet?** Every rewriter run is Haiku; Sid has
-  Sonnet evolution on the original 4 (one seed).
 - **Does it hold on TRQA?** Abhishek's TRQA arms (no survivors, population 12) test
   evolution variants, not the rewriter; on TRQA breeding re-ranks rather than explores
   (`a4b5415`), where on PubMed 79% of evolution's extra finds are new territory (Sid,

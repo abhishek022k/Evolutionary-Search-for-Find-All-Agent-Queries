@@ -59,6 +59,7 @@ ARMS = {
     "stub_new": "lb_stub_new_{q}_s{s}",              # stub smoke runs, the 6 added questions
     "raw": "pubmed_raw_haiku_{q}_s{s}",              # Lane A T2: --fitness-mode raw
     "p12": "pubmed_p12_haiku_{q}_s{s}",              # Lane A T2: --population-size 12
+    "sonnet_rw3": "pubmed_rw150x3c_sonnet_{q}_s2020",  # Lane A: rewriter 3/call, Sonnet, capped
 }
 COMPARISONS = (("evo", "rrf"), ("sonnet", "rrf"), ("rw3", "evo"), ("rw1", "evo"),
                ("hist", "evo"), ("hist", "rw3"), ("no_survivors", "evo"), ("d50", "evo"),
@@ -66,7 +67,7 @@ COMPARISONS = (("evo", "rrf"), ("sonnet", "rrf"), ("rw3", "evo"), ("rw1", "evo")
                ("meta_all4", "meta_own"), ("fuse_all", "meta_off"), ("fuse_gen0", "meta_off"),
                ("fuse_all", "fuse_gen0"), ("haiku_fuse", "haiku_ctl"), ("haiku_ctl", "evo"),
                ("haiku_fuse", "rrf"), ("haiku_ctl", "rrf"), ("raw", "haiku_ctl"),
-               ("p12", "haiku_ctl"))
+               ("p12", "haiku_ctl"), ("sonnet_rw3", "sonnet"), ("sonnet_rw3", "rw3"))
 
 
 def runs_of(arm, q):
