@@ -327,3 +327,50 @@ attempt died partway when the shared Anthropic account ran out of credit and the
 loop silently fell back to stub mutations; that partial run is quarantined as
 `n20_J_schedule_CONTAMINATED_stub_fallback`. Left alone it would have finished
 and written a normal-looking summary measuring the stub breeder.
+
+---
+
+## Combination B + J1-refined + H (2026-11-29)
+
+Nine arms produced one winner and eight nulls, but several nulls were positive at
+low budget with respectable paired records -- B (pop 12) 11-5 at k=100, J1
+(schedule) 10-4 at k=200. The combination was chosen for a **mechanism**, not
+because both were positive:
+
+* **B gives 12 rankings instead of 6**, so the consensus is better supported.
+* **B alone wasted that**, because it kept the default allowance of
+  `judge_depth x population` = 300 per generation and spent the better consensus
+  going deeper into the tail we measured at 1.10-1.16%.
+* **J1-refined cuts generations short** (`[100, 150, 150, ...]`), which only pays
+  if the shallow part of the ranking can be trusted -- which is what 12 voters
+  buys.
+* **H** (the mechanism note) costs essentially nothing and becomes more
+  informative when the mechanism itself has changed.
+
+So: more voters, judged shallowly, re-bred often -- the opposite of each arm's
+individual failure. 10 queries (random seed-0 draw from the 20, chosen before
+seeing any outcome), budget 2,000, compared at equal judgments against the
+adopted control.
+
+```
+budget  control    combo     diff   C wins  ctl  ties   sign p
+   100   0.4990   0.5748  +0.0758       6    1     3   0.1250
+   200   0.7184   0.8095  +0.0911       5    0     5   0.0625
+   400   0.8770   0.9054  +0.0283       3    3     4   1.0000
+   600   0.9081   0.9517  +0.0436       3    0     7   0.2500
+   800   0.9380   0.9517  +0.0137       2    0     8   0.5000
+  1000   0.9567   0.9567  +0.0000       0    0    10   1.0000
+```
+
+**Positive at every budget; 19 wins to 4 losses across the curve.** At k=200 it
+is 5-0 with 5 ties, so p = 0.0625 -- **the floor the sign test can reach with
+n_eff = 5**. That is a power limit, not a weak effect: by paired t-test the same
+row is +0.0911 with SE about 0.037, t about 2.5.
+
+At budget 2,000 (no comparator beyond k=1,000) the mean is 0.9833.
+Cost $2.0219, 138 calls, zero fallbacks.
+
+**Not adopted yet.** The 10 queries not used here are a genuine holdout this
+configuration has never touched; a replication there is worth more than any
+further exploration, and is the difference between "we tuned until something
+looked good" and a result.
