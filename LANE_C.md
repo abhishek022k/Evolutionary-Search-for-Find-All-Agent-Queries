@@ -74,6 +74,7 @@ Newest first. All are aggregates only; all state their cost.
 
 | document | settles |
 | --- | --- |
+| `RESULTS_trqa_adaptive_gen0.md` | Is the adaptive rule a tuned constant in disguise? No cliff in k, the tuning set picks the same k as the evaluation set, and it transfers across an **860x density difference** (SEC) without adjustment — k=3 costs 10 judgments there and 30 here. Free. |
 | `RESULTS_trqa_starvation.md` | Can generation 0 be made cheap? The regression says starvation is not measurable, but exact truncation of the logged judgment order says a 20-judgment generation 0 leaves **11 of 50 campaigns with zero positives** to breed from. Kills the fixed back-loaded schedule; proposes an adaptive one. Free. |
 | `RESULTS_trqa_sweep2.md` | Budget schedule: back-loading is +9.55 at k=100, front-loading significantly worse. Diversity-selected voters are **worse than random** — redundancy is signal, not waste. Free. |
 | `RESULTS_trqa_fusion_sweep.md` | 20 fusion variants. k0=60 near-optimal; ballot truncation badly harmful (-8.54); branch-balancing hurts; dedup null; `votes^1.0` the one open candidate. Free. |

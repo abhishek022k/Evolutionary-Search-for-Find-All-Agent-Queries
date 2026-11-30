@@ -108,7 +108,8 @@ Judgments needed to reach k positives in generation 0:
 ```
 
 **`k=3`, cap 100** is the candidate. The median campaign spends **30** instead of
-100 and releases 70 judgments into the generations where the archive is large —
+the 125 a generation 0 actually costs (100 search plus the amplify step's 25) and
+releases ~95 judgments into the generations where the archive is large —
 which is most of what back-loading was buying. The 8 campaigns that cannot reach 3
 positives keep the full 100 and are never starved below where they are today, so the
 22% blind-breeding case does not arise.
@@ -116,6 +117,8 @@ positives keep the full 100 and are never starved below where they are today, so
 It is strictly better than any fixed schedule for the same reason adaptive anything
 is: it spends little where generation 0 is productive and a lot where it is not, and
 a fixed number cannot do both.
+
+`RESULTS_trqa_adaptive_gen0.md` tests whether `k` is a tuned constant in disguise.
 
 ## Status
 
