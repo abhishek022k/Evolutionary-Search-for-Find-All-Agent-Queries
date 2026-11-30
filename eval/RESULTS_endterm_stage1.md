@@ -19,6 +19,10 @@ them to find out what they said.
 >    seemed to tie the rewriter (−0.2 [−1.6, +1.5]); over all 10 it is behind it,
 >    −1.4 [−2.9, −0.1] (p = 0.045), and adds only +0.7 [−0.6, +1.9] to the default loop
 >    (p = 0.27). On Sonnet it does nothing.
+> 4. **Fuse, then switch, fixes the opening at no cost.** Fused allocation until 500
+>    judgments, then the default loop: +1.5 [+0.7, +2.4] over the default at 250
+>    (p = 0.002, 10 q), level after (+0.6 [−0.5, +1.6] at 4,000). It no longer trails
+>    RRF at 250. It does not close the rewriter's 4,000 edge (−1.4 [−2.7, −0.1]).
 >
 > So the +13.7 headline measures *iterating vs. not*, the plan's "of course iterating
 > beats not iterating". It is not evidence for evolution over an adaptive baseline;
@@ -1111,3 +1115,33 @@ original 4 (−1.1 / −1.0 / −0.1 / +0.7).
    2 points at 4,000. Neither is behind RRF after 500.
 3. Both arms fall behind static RRF at 250 (−0.7, −0.9), where only generation 0 has
    run; the archive replay above shows fused allocation is the fix for that regime.
+
+## Fuse, then switch — live (Haiku, 10 questions)
+
+Run 2026-11-30, approved by Sid. New switch `fuse_until` / `--fuse-until N`: with
+`--fuse-population all`, judge the population's RRF consensus only while fewer than N
+judgments are spent, then the default loop. N = 500, chosen from the live fused runs
+(fusion's gain was +2.0 at 250, gone by 500, negative by 1,000), not from the replay,
+which suggested ~1,000. Default unchanged (`fuse_until` unset = never switch); new test
+in `scripts/test_evolve.py`. Run ids `lb_fuse500_<q>_s<seed>`, 10 questions × 3 seeds,
+paired with `lb_haiku_ctl`. 30 runs, **$0.743**, 0 fallbacks.
+
+| A minus B | 250 | 500 | 1,000 | 2,000 | 4,000 |
+|---|---:|---:|---:|---:|---:|
+| fuse500 − default loop | **+1.5** [+0.7, +2.4] | +0.5 [−0.9, +1.9] | −0.0 | +0.3 | +0.6 [−0.5, +1.6] |
+| fuse500 − RRF | +0.6 [−0.2, +1.5] | +1.7 | +4.6 | +8.6 | +11.4 [+7.8, +15.1] |
+| fuse500 − fusion all the way (original 4) | +0.3 | +2.0 | +1.1 | +1.0 | +2.1 [−0.0, +4.3] |
+| fuse500 − rewriter (`rw3_logged`) | +1.4 [+0.7, +2.1] | +0.3 | −0.7 | −0.4 | −1.4 [−2.7, −0.1] |
+
+p (10 q) for fuse500 − default: 0.002 at 250 (26/30 pairs ahead), 0.055 at 4,000.
+
+1. **It keeps the opening and drops the cost.** +1.5 at 250 over the default loop, on
+   26 of 30 pairs; from 500 on it is level with the default, where fusing all the way
+   was −1.6 by 4,000. Against fusing all the way it recovers +2.1 at 4,000.
+2. **Evolution no longer trails static RRF at 250** (+0.6, against the default's −0.9).
+3. **It does not touch the rewriter's end-game edge.** It beats the rewriter at 250
+   (+1.4, p 0.002) and loses to it at 4,000 (−1.4). The rewriter could take the same
+   opening; untested.
+4. Recommendation: on PubMed, if a low-budget number is reported, use fuse-then-switch
+   at 500. It is opt-in; the default stays the plain loop so every earlier comparison
+   holds.

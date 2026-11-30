@@ -98,6 +98,8 @@ def main():
                    help="Component: show the breeder every query run with its yield, and yield by branch.")
     p.add_argument("--fuse-population", choices=["gen0", "all"],
                    help="Component: judge the population's RRF consensus, not each query's top.")
+    p.add_argument("--fuse-until", type=int,
+                   help="With --fuse-population: fuse only until this many judgments are spent.")
     p.add_argument("--run-id")
     args = p.parse_args()
 
@@ -134,6 +136,10 @@ def main():
         cfg["history_in_prompt"] = True
     if args.fuse_population:
         cfg["fuse_population"] = args.fuse_population
+    if args.fuse_until is not None:
+        if not args.fuse_population:
+            p.error("--fuse-until needs --fuse-population")
+        cfg["fuse_until"] = args.fuse_until
     labels_path = args.labels or cfg["labels_path"]
     question = args.question or cfg["question_id"]
     if not labels_path or not question:

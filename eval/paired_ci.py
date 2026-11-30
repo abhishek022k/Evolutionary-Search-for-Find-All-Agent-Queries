@@ -56,6 +56,7 @@ ARMS = {
     "haiku_ctl": "lb_haiku_ctl_{q}_s{s}",            # default loop, Haiku, with curves
     "haiku_fuse": "lb_haiku_fuse_all_{q}_s{s}",      # --fuse-population all, Haiku
     "stub_new": "lb_stub_new_{q}_s{s}",              # stub smoke runs, the 6 added questions
+    "fuse500": "lb_fuse500_{q}_s{s}",                # --fuse-population all --fuse-until 500, Haiku
     # rw3 with full judgment logs on all 10 (Lane A's original-4 runs kept summary.json only)
     "rw3_logged": {q: ("lb_rw3_{q}_s{s}" if q in QUESTIONS[:4] else "pubmed_rw150x3c_haiku_{q}_s{s}")
                    for q in QUESTIONS},
