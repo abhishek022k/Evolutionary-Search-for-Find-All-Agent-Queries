@@ -374,9 +374,25 @@ class TrqaEvolutionRun(EvolutionRun):
         need = int(self.cfg.get("min_votes") or 0)
         if need > 1:
             fused.sort(key=lambda f: (votes[f] < need, -score[f]))
+        # adaptive_gen0: generation 0 ends on EVIDENCE, not on a number.
+        #
+        # eval/RESULTS_trqa_starvation.md: a fixed cheap generation 0 hands 22% of
+        # campaigns zero positives and the breeder writes generation 1 blind. A rule
+        # that stops at k positives cannot do that -- if they never arrive it spends
+        # the full cap, which is exactly today's behaviour. It reads judgment
+        # OUTCOMES, which the ledger already exposes to the loop, never the key for
+        # an entity it has not paid to judge.
+        adapt = self.cfg.get("adaptive_gen0") or {}
+        need_k = int(adapt.get("k") or 0) if generation == 0 else 0
+        floor = int(adapt.get("c") or 0) * len(population)
+        found_at_start = len(self.ledger.found())
+
         spent = 0
         for filing_id in fused:
             if spent >= allowance:
+                break
+            if (need_k and spent >= floor
+                    and len(self.ledger.found()) - found_at_start >= need_k):
                 break
             # judged means FOUND or REJECTED; the other states are not yet spent
             if self.ledger.state(filing_id) in (FOUND, REJECTED):
@@ -411,6 +427,24 @@ class TrqaEvolutionRun(EvolutionRun):
         repeats. The extrapolation this encodes -- that gen 1-2 keep paying past 150
         -- is itself untested, since every run so far capped at 150.
         """
+        adapt = self.cfg.get("adaptive_gen0")
+        if adapt:
+            # Generation 0 gets a CAP, not an allowance: the spend loop stops it
+            # early once k positives have arrived. Later generations divide whatever
+            # is actually left by a fixed shape, recomputed every generation so the
+            # amplify step and an early generation-0 stop are both absorbed.
+            if generation == 0:
+                return int(adapt.get("cap") or 100)
+            # Never return 0. The loop only stops when a judgment raises
+            # BudgetExhausted; an allowance of 0 spends nothing, raises nothing, and
+            # the campaign runs out its max_generations breeding for free -- 33
+            # extra paid calls per campaign, caught in the stub smoke.
+            w = adapt.get("backload") or []
+            i = generation - 1
+            if i < len(w):
+                return max(1, int(round(self.judge.remaining * w[i] / sum(w[i:]))))
+            return max(1, self.judge.remaining)
+
         sched = self.cfg.get("generation_allowance")
         if not sched:
             return self.cfg["judge_depth"] * size
