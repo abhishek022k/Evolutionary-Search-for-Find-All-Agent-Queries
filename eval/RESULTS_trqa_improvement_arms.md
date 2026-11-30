@@ -405,3 +405,52 @@ POOLED, all 20
 
 **Adopted.** `gen0_branch_quota` 4/4/4, `generation_allowance [100, 150, ...]`,
 `explain_mechanism` on, on top of consensus allocation.
+
+### Query history on top of the combination -- still a null (2026-11-29)
+
+Arm G was null at population 6. The combination raises the population to 12, so
+by generation 7 about 84 queries have been tried while the breeder still sees
+only the current 12 -- the hidden history doubled, which is a reason the same
+feature might matter here when it did not before.
+
+Tested on the holdout 10 at budget 1,000, same cached gen0, history the only
+variable.
+
+```
+budget    combo    +hist     diff   G wins  combo  ties   sign p
+   100   0.4228   0.4228  +0.0000       0      0    10   1.0000
+   200   0.6505   0.6435  -0.0071       4      4     2   1.0000
+   400   0.7950   0.7952  +0.0002       4      3     3   1.0000
+   600   0.8707   0.8688  -0.0019       2      3     5   1.0000
+   800   0.9131   0.9425  +0.0294       2      2     6   1.0000
+  1000   0.9361   0.9564  +0.0204       1      1     8   1.0000
+```
+
+**Null.** Every row is a dead heat. The +0.0204 at k=1,000 rests on a 1-1 paired
+record with 8 ties -- one query moved each way. Costs 17% more ($1.1366 against
+$0.9711). **Stays off.** The population-scaling argument does not hold.
+
+The run re-confirms the combination against the pre-combination control on the
+holdout: +0.1069 at k=100 (8-1, p=0.039) and +0.1964 at k=200 (8-0, p=0.008),
+the same magnitude as the first measurement.
+
+### A collision worth recording
+
+The first attempt crashed with `KeyError: 'branch_yield'`. Upstream commit
+`78ad580 Add history_in_prompt (off by default)` had added the same feature to
+the shared `build_prompt`, using the same context key `history` that this lane's
+`full_history` used. Enabling ours triggered theirs, which then required a
+`branch_yield` key our config does not always set.
+
+Unfixed and with a different key name, both sections would have rendered and the
+run would have completed with a silently duplicated history in every breeding
+prompt. It failed loudly only by luck.
+
+Resolved by **deleting this lane's implementation** and using the shared one:
+it reaches all three collections, sums each query's yield across generations
+rather than printing a line per generation, and adds a per-branch "new relevant
+per 100 judged" summary ours lacked.
+
+Second shared-code collision of the day (the first being this lane's TRQA code
+inside `breeder.py`). Worth agreeing who owns the prompt builders before the
+final runs.

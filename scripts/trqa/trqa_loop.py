@@ -174,25 +174,6 @@ def build_breed_prompt(context, n, words):
     extra = []
     if context.get("explain_mechanism"):
         extra.append(mechanism_note(words, context.get("fused", True)))
-    if context.get("history"):
-        # full_history: every query so far with its yield, oldest first.
-        #
-        # The shared prompt shows only the CURRENT generation's elites and dropped
-        # queries, so by generation 5 the model cannot see what was tried in
-        # generations 0-3 or how it went, and can re-propose a near-variant of
-        # something that died three generations ago. That is a candidate cause of
-        # the measured yield collapse: finds per 100 judged go 3.88, 3.44, 1.65,
-        # 1.18, 0.46, 0.45, 0.22, then 0.00 from generation 7.
-        #
-        # Arnav's PubMed rewriter passes exactly this and outperforms evolution at
-        # equal LLM calls (eval/RESULTS_endterm_laneA_pubmed.md).
-        lines = [f"  {h['generation']:>4}  [{h['branch']}] {h['query']!r}  ->  "
-                 f"{h['new_found']} new in {h['judgments_spent']} judgments"
-                 for h in context["history"]]
-        extra.append("EVERY QUERY SO FAR, oldest first (generation 0 is the opening "
-                     "population). A query that kept its slot appears once per\n"
-                     "generation it ran, so its line shows whether it is still paying "
-                     "or has dried up:\n" + "\n".join(lines) + "\n")
     if context.get("branch_yield"):
         lines = []
         for branch, (found, spent) in sorted(context["branch_yield"].items()):
@@ -264,7 +245,6 @@ class TrqaEvolutionRun(EvolutionRun):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._branch_stats = {}
-        self._history = []
         self._budget = self.judge.budget if hasattr(self.judge, "budget") else None
 
     # -- fused judgment allocation (config: fuse_population) ----------------
@@ -423,16 +403,6 @@ class TrqaEvolutionRun(EvolutionRun):
         if self.cfg.get("explain_mechanism"):
             context["explain_mechanism"] = True
             context["fused"] = bool(self.cfg.get("fuse_population"))
-        if self.cfg.get("full_history"):
-            for q in list(elites) + list(dropped):
-                r = results.get(q.query_id)
-                if not r:
-                    continue
-                self._history.append({"generation": r["generation"], "branch": q.branch,
-                                      "query": q.text, "new_found": r["new_found"],
-                                      "judgments_spent": r["judgments_spent"]})
-            self._history.sort(key=lambda h: h["generation"])
-            context["history"] = list(self._history)
         if not self.cfg.get("prompt_progress"):
             return context
         for q in list(elites) + list(dropped):
