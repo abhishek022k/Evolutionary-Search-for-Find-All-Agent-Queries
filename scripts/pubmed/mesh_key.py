@@ -14,28 +14,43 @@ irrelevant, and a search that correctly finds them is scored as making an error.
 That is the pooled-qrels failure we rejected TREC-COVID for, reproduced inside
 our own key.
 """
-import collections, os
+import collections, functools, gzip, os
+import xml.etree.ElementTree as ET
 
 M = os.environ.get("PUBMED_DIR", "collections/pubmed") + "/mesh"
-TREES, DESC = f"{M}/mtrees2025.bin", f"{M}/d2025.bin"
+# The pubmed26 baseline is indexed with MeSH 2026, so the key must use the 2026
+# vocabulary: with 2025, 1,135 abstracts carried 103 descriptors the key could not
+# see. NLM publishes 2026 as XML only (scripts/pubmed/fetch_mesh.sh).
+DESC = f"{M}/desc2026.gz"
+
+@functools.lru_cache(maxsize=1)
+def records():
+    """[(name, tree numbers, pharmacologic actions, entry terms)] for every descriptor."""
+    out = []
+    with gzip.open(DESC) as fh:
+        for _, el in ET.iterparse(fh):
+            if el.tag != "DescriptorRecord": continue
+            out.append((el.findtext("DescriptorName/String"),
+                        [t.text for t in el.iterfind("TreeNumberList/TreeNumber")],
+                        [p.text for p in el.iterfind("PharmacologicalActionList/PharmacologicalAction/"
+                                                     "DescriptorReferredTo/DescriptorName/String")],
+                        [t.text for t in el.iterfind("ConceptList/Concept/TermList/Term/String")]))
+            el.clear()
+    return out
 
 def load_trees():
     by_name, by_tree = collections.defaultdict(set), {}
-    for line in open(TREES, encoding="utf-8"):
-        if ";" not in line: continue
-        name, tree = line.rstrip("\n").rsplit(";", 1)
-        name, tree = name.strip(), tree.strip()
-        by_name[name].add(tree); by_tree[tree] = name
+    for name, trees, _pa, _terms in records():
+        for tree in trees:
+            by_name[name].add(tree); by_tree[tree] = name
     return by_name, by_tree
 
 def load_pa():
     """{pharmacologic action descriptor -> set of substance descriptors}"""
-    pa = collections.defaultdict(set); mh = None
-    for line in open(DESC, encoding="utf-8", errors="replace"):
-        if line.startswith("*NEWRECORD"): mh = None
-        elif line.startswith("MH = "):    mh = line[5:].strip()
-        elif line.startswith("PA = ") and mh:
-            pa[line[5:].strip()].add(mh)
+    pa = collections.defaultdict(set)
+    for name, _trees, actions, _terms in records():
+        for action in actions:
+            pa[action].add(name)
     return pa
 
 def mesh_key(desc, by_name, by_tree, pa):

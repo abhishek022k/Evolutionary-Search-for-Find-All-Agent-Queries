@@ -4,7 +4,7 @@
 (~2016-2018). The MeSH descriptor is the ground truth: **gold labels, complete over
 indexed records, and free.**
 
-    scripts/pubmed/fetch_mesh.sh          # NLM tree + descriptor files
+    scripts/pubmed/fetch_mesh.sh          # NLM MeSH 2026 descriptors (XML)
     export PUBMED_DIR=/path/to/pubmed_work
     .venv/bin/python scripts/pubmed/screen.py
 

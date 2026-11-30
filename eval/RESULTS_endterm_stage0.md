@@ -178,3 +178,31 @@ crashed on first run. `sys.path` now points at the script's own directory, so
 shadowing is structurally impossible, and `scripts/test_module_names.py` fails
 the build on a module-level name that was never imported. That check also found
 a third instance, `scripts/trqa/union_stage1_bm25.py`.
+
+---
+
+## Key audit: MeSH 2025 vs 2026 (2026-11-29, free)
+
+**The key was built from the wrong MeSH year, and it made no difference.** The
+`pubmed26` baseline is indexed with MeSH 2026, but `mesh_key.py` read the 2025
+files: 1,135 abstracts (1.6%) carried 103 descriptors absent from `d2025.bin`
+("Postoperative Pain" 184, "Major Depressive Disorder" 161, "Gulf of America" 12,
+"Bacillota" 22, ...). Any 2026 rename or new PharmacologicalAction link under a key
+would have been labelled *not relevant*, the same failure as the PA bug above.
+
+Rebuilt under `desc2026.gz` (NLM publishes 2026 as XML only, so `mesh_key.py` now
+reads the XML): every descriptor in the collection is in the 2026 vocabulary, the
+four keys are the same descriptor sets (1 / 3 / 248 / 1), and `labels_mesh.jsonl`,
+`mesh.jsonl` and `mesh_hidden.json` are **byte-identical** to the 2025 build. No
+earlier number moves. Reproduce: `PUBMED_DIR=<scratch>` with the four XML files in
+`<scratch>/data`, run `fetch_mesh.sh` and `build_collection.py`, then `cmp` the
+label files.
+
+**A small hole the key keeps, by MeSH's own definition.** Some descriptors sit under
+a PA substance in the tree without their own PA link, so the key leaves them out.
+In `antibacterials`, 13 abstracts labelled *not relevant* carry one: Carbapenems 11,
+Silver Sulfadiazine 2 (0.7% of the 1,841). Carbapenems are antibiotics, and 76% of
+the 45 abstracts tagged Carbapenems are relevant through other tags. We do not widen
+the key: descending from PA substances would also pull in Everolimus (30 abstracts,
+not an antibacterial), and the key should match PubMed's own `[pa]` search. Report
+it as a known false-negative rate of under 1%.
