@@ -1,0 +1,8 @@
+[
+  {"query_id": "q1", "branch": "bm25", "query": "knowledge attitudes and practices survey"},
+  {"query_id": "q2", "branch": "bm25", "query": "awareness and beliefs about disease prevention questionnaire"},
+  {"query_id": "q3", "branch": "embedding", "query": "what people know and believe about health and disease"},
+  {"query_id": "q4", "branch": "embedding", "query": "a cross-sectional survey of knowledge and attitudes among health workers"},
+  {"query_id": "q5", "branch": "exact", "query": "knowledge and attitudes"},
+  {"query_id": "q6", "branch": "exact", "query": "awareness"}
+]

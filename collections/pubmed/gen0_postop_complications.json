@@ -1,0 +1,8 @@
+[
+  {"query_id": "q1", "branch": "bm25", "query": "complications after surgery"},
+  {"query_id": "q2", "branch": "bm25", "query": "postoperative morbidity infection and leakage"},
+  {"query_id": "q3", "branch": "embedding", "query": "adverse outcomes that affect patients after a surgical procedure"},
+  {"query_id": "q4", "branch": "embedding", "query": "the rate of postoperative complications was compared between groups"},
+  {"query_id": "q5", "branch": "exact", "query": "postoperative complications"},
+  {"query_id": "q6", "branch": "exact", "query": "after surgery"}
+]

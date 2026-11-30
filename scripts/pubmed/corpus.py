@@ -55,6 +55,7 @@ QUESTIONS = {
    "exact": ["combination chemotherapy"]},
  # Added 2026-11-29 (Lane B), queries written from the scope note before any label was
  # read; picked from descriptors with 400-2,500 relevant abstracts, by count only.
+ # Screened out at < 25% headroom: oxidative_stress, supplements (RESULTS_endterm_stage1.md).
  "antivirals": {
    "desc": "Antiviral Agents",
    "children": ["Anti-Retroviral Agents", "Reverse Transcriptase Inhibitors",
@@ -105,15 +106,6 @@ QUESTIONS = {
              "a cross-sectional survey of knowledge and attitudes among health workers",
              "public awareness of disease prevention and treatment"],
    "exact": ["knowledge and attitudes"]},
- "oxidative_stress": {
-   "desc": "Oxidative Stress",
-   "children": ["Nitrosative Stress", "Protein Carbamylation", "Protein Carbonylation"],
-   "bm25": ["oxidative stress lipid peroxidation antioxidant enzymes",
-            "reactive oxygen species damage DNA protein oxidation"],
-   "embed": ["imbalance between prooxidants and antioxidants causing damage",
-             "markers of lipid peroxidation and protein oxidation were increased",
-             "the treatment reduced oxidative damage and restored antioxidant capacity"],
-   "exact": ["oxidative stress"]},
  "postop_complications": {
    "desc": "Postoperative Complications",
    "children": ["Anastomotic Leak", "Surgical Wound Infection", "Postoperative Pain",
@@ -124,15 +116,6 @@ QUESTIONS = {
              "the rate of postoperative complications was compared between groups",
              "wound infection and anastomotic leak following the operation"],
    "exact": ["postoperative complications"]},
- "supplements": {
-   "desc": "Dietary Supplements",
-   "children": ["Prebiotics", "Probiotics", "Yeast, Dried"],
-   "bm25": ["dietary supplement intake",
-            "oral supplementation with vitamins minerals or probiotics"],
-   "embed": ["products taken by mouth to increase intake of nutrients",
-             "participants received daily supplementation or placebo",
-             "use of vitamin and mineral supplements in adults"],
-   "exact": ["supplementation"]},
 }
 
 

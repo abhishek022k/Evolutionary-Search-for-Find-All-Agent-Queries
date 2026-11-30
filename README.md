@@ -28,7 +28,7 @@ sees its query history; showing the breeder that history is what closes the gap.
 | collection | documents | questions | labels |
 |---|---:|---|---|
 | SEC 10-K filings | 3,000 | 1 | Haiku-labelled (midterm) |
-| PubMed abstracts | 72,297 | 4 | MeSH, exploded (gold, free) |
+| PubMed abstracts | 72,297 | 10 (4 with paid runs so far) | MeSH, exploded (gold, free) |
 | TRQA ecommerce | 3.28M passages | 900 | KB-derived; never committed, see `collections/trqa/README.md` |
 
 ## Setup

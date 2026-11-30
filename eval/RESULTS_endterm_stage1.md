@@ -850,3 +850,77 @@ only, generations split into thirds of each run, `eval/branch_yield.py`:
 4. What the table does show: from the middle third on, every branch yields about 4-10
    per 100. The limit is which relevant abstracts any query reaches, not how the slots
    are split.
+
+## Six more PubMed questions — labels, screen, free baselines
+
+Built 2026-11-29 (Lane B). Why: with 4 questions the exact sign-flip test cannot go below
+p = 0.125, so no PubMed comparison can be significant at the question level. With 10 the
+floor is 2/1024.
+
+**How they were picked, in this order.**
+1. Every MeSH descriptor's exploded key (tree + PharmacologicalAction) counted against
+   the corpus, counts only. The scan reproduces the four existing counts exactly.
+   1,089 descriptors fall in 400-2,500 relevant.
+2. Eight chosen by hand for spread: drug classes (two through PA), patient behaviour,
+   health knowledge, pathophysiology, a clinical outcome, diet.
+3. Screen queries (2 bm25 / 3 embedding / 1 exact) written from each scope note and
+   **committed before the screen ran** (`21df379`). The second exact phrase in each
+   gen0 file was drafted at the same time.
+4. `scripts/pubmed/screen.py` (free, 45 s with the cached vectors), budget 2,000. Kept
+   at headroom >= 25%; the existing four are 28-60%.
+
+```
+question                    label    rel   dens  exact   BM25   flat   HNSW   gap  HYBRID  headroom
+antivirals               exploded  1,052 1.46%   23%   40%   45%   45%  +0%    49%      51%
+hypoglycemics            exploded    819 1.13%    9%   55%   64%   64%  +0%    68%      32%
+kinase_inhibitors        exploded    595 0.82%   29%   49%   57%   57%  +0%    61%      39%
+adherence                exploded  1,090 1.51%   19%   28%   41%   41%  +0%    41%      59%
+health_kap               exploded    540 0.75%    3%   59%   50%   50%  +0%    61%      39%
+postop_complications     exploded  2,037 2.82%    9%   38%   39%   39%  +0%    44%      56%
+oxidative_stress         exploded    876 1.21%   67%   71%   50%   50%  -0%    77%      23%   dropped
+supplements              exploded    528 0.73%   44%   76%   53%   53%  +0%    77%      23%   dropped
+```
+
+`oxidative_stress` is nearly solved by its own name (the exact phrase alone finds 67%).
+
+**Nothing existing moved.** `filings.jsonl` hash unchanged (the index stays valid), and the
+four existing label columns, their hidden keys and `mesh.jsonl` are identical. The
+labels file's sha256 changes because it has six more columns, so runs from now on
+record a new `labels_sha256`.
+
+**Key audit — what carries each new answer set** (abstracts per key descriptor, counts
+only). Labels are the exploded key as MeSH defines it, unwidened and unnarrowed, the
+same policy as Stage 0. Where the key reaches past a plain reading of the question, the
+question text in `config.json` says so, as the existing ones do for narrower descriptors:
+
+| question | biggest contributors | note |
+|---|---|---|
+| hypoglycemics | Insulin 449, Hypoglycemic Agents 359, Metformin 93 | insulin's PA is hypoglycemic, so insulin-as-hormone papers count: about half the set |
+| antivirals | Antiviral Agents 344, Anti-HIV 194, Interferon-gamma 149 | interferon-gamma's PA is antiviral; many of those 149 are cytokine immunology |
+| adherence | Patient Satisfaction 361, Acceptance of Health Care 245, Compliance 186, Medication Adherence 137 | the bare descriptor has 7; literal adherence is about 320 of 1,090. A many-facet question, and its 59% headroom partly reflects screen queries written for adherence alone |
+| kinase_inhibitors | Protein Kinase Inhibitors 339, imatinib 53, everolimus 41, p21 39 | endogenous CDK inhibitor proteins (p21/p27/p18) about 68 |
+| postop_complications | Postoperative Complications 1,248, Postoperative Pain 184, Reperfusion Injury 140 | reperfusion injury is often an animal model, not post-surgery |
+| health_kap | the descriptor alone (no children) | clean |
+
+If a reviewer objects to one of these, `hypoglycemics` (Insulin) and `adherence` are the
+ones to defend or drop, and the comparisons can be reported both ways.
+
+**Free baselines, budget 4,000, recall %:**
+
+| question | RRF gen0 | stub, seed 1 |
+|---|---:|---:|
+| antivirals | 52.1 | 63.1 (stalled at 2,638 judgments) |
+| hypoglycemics | 75.1 | 80.7 |
+| kinase_inhibitors | 70.9 | 72.4 |
+| adherence | 51.4 | 51.5 |
+| health_kap | 75.2 | 70.7 |
+| postop_complications | 55.9 | 63.3 |
+
+RRF ends at 51-75% against 57-82% on the original four: the same difficulty, with a
+little more room. `eval/paired_ci.py stub_new rrf`: +3.5 [−0.7, +7.4] at 4,000, 5 of 6
+ahead. `paired_ci.py` now compares each pair over the questions both arms were run on,
+so the existing four-question tables are unchanged.
+
+Reproduce: `build_collection.py`, then `baseline.py --question <q> --gen0
+collections/pubmed/gen0_<q>.json --budget 4000 --run-id cmp_rrf_gen0_<q>` and
+`run_evolution.py --stub ... --seed 1 --run-id lb_stub_new_<q>_s1`.

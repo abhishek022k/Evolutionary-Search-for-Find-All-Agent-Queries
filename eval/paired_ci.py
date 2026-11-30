@@ -28,7 +28,10 @@ import sys
 
 RUNS = "eval/runs"
 LABELS = "collections/pubmed/data/labels_mesh.jsonl"
-QUESTIONS = ("water_pollutants", "susceptibility_testing", "antibacterials", "combination_chemo")
+QUESTIONS = ("water_pollutants", "susceptibility_testing", "antibacterials", "combination_chemo",
+             # added 2026-11-29; a comparison uses the questions both arms were run on
+             "antivirals", "hypoglycemics", "kinase_inhibitors", "adherence", "health_kap",
+             "postop_complications")
 SEEDS = (1, 2, 3)
 BUDGETS = (250, 500, 1000, 2000, 4000)
 ARMS = {
@@ -52,6 +55,7 @@ ARMS = {
     "fuse_gen0": "lb_fuse_gen0_{q}_s{s}",            # --fuse-population gen0 (stub)
     "haiku_ctl": "lb_haiku_ctl_{q}_s{s}",            # default loop, Haiku, with curves
     "haiku_fuse": "lb_haiku_fuse_all_{q}_s{s}",      # --fuse-population all, Haiku
+    "stub_new": "lb_stub_new_{q}_s{s}",              # stub smoke runs, the 6 added questions
 }
 COMPARISONS = (("evo", "rrf"), ("sonnet", "rrf"), ("rw3", "evo"), ("rw1", "evo"),
                ("hist", "evo"), ("hist", "rw3"), ("no_survivors", "evo"), ("d50", "evo"),
@@ -62,10 +66,10 @@ COMPARISONS = (("evo", "rrf"), ("sonnet", "rrf"), ("rw3", "evo"), ("rw1", "evo")
 
 
 def runs_of(arm, q):
-    """{seed or None: run id} for one arm and question."""
+    """{seed or None: run id} for one arm and question ({} if the arm has none)."""
     spec = ARMS[arm]
     if isinstance(spec, dict):
-        return {None: spec[q]}
+        return {None: spec[q]} if q in spec else {}
     if "{s}" not in spec:
         return {None: spec.format(q=q)}
     return {s: spec.format(q=q, s=s) for s in SEEDS}
@@ -115,10 +119,17 @@ assert sign_flip_p([1.0, 2.0, 3.0, 4.0]) == 2 / 16
 assert sign_flip_p([1.0, -1.0]) == 1.0
 
 
-def compare(a, b, relevant, budget):
+def questions_of(a, b):
+    """The questions both arms have at least one run directory for."""
+    def has(arm, q):
+        return any(os.path.isdir(os.path.join(RUNS, r)) for r in runs_of(arm, q).values())
+    return [q for q in QUESTIONS if has(a, q) and has(b, q)]
+
+
+def compare(a, b, relevant, budget, questions=QUESTIONS):
     """{question: [A minus B in recall points]} over the pairs both arms have."""
     out = {}
-    for q in QUESTIONS:
+    for q in questions:
         ra, rb = runs_of(a, q), runs_of(b, q)
         seeds = sorted(set(ra) & set(rb), key=str) or (
             [None] if set(ra) == {None} == set(rb) else sorted(s for s in set(ra) | set(rb) if s))
@@ -138,19 +149,21 @@ def main(argv):
             relevant[q] += labels[q]["answer"]
     pairs = [tuple(argv[:2])] if len(argv) >= 2 else COMPARISONS
     print("| A minus B | budget | mean (points) | 95% CI | p (sign-flip, 4 q) | A ahead | "
-          "per question: water / suscept. / antibact. / combo |")
+          "per question: water / suscept. / antibact. / combo, or named |")
     print("|---|---:|---:|---|---:|---:|---|")
     for a, b in pairs:
+        qs = questions_of(a, b)
         for budget in BUDGETS:
-            diffs = compare(a, b, relevant, budget)
-            if set(diffs) != set(QUESTIONS):
+            diffs = compare(a, b, relevant, budget, qs)
+            if not qs or set(diffs) != set(qs):
                 continue          # this arm has no curve at this budget (summary only)
-            flat = [d for q in QUESTIONS for d in diffs[q]]
+            flat = [d for q in qs for d in diffs[q]]
             lo, hi = cluster_ci(diffs)
-            per_q = [st.fmean(diffs[q]) for q in QUESTIONS]
+            per_q = [st.fmean(diffs[q]) for q in qs]
             print(f"| {a} − {b} | {budget:,} | {st.fmean(flat):+.1f} | [{lo:+.1f}, {hi:+.1f}] | "
-                  f"{sign_flip_p(per_q):.3f} | {sum(d > 0 for d in flat)}/{len(flat)} | "
-                  + " / ".join(f"{m:+.1f}" for m in per_q) + " |")
+                  f"{sign_flip_p(per_q):.3f}{'' if len(qs) == 4 else f' ({len(qs)} q)'} | {sum(d > 0 for d in flat)}/{len(flat)} | "
+                  + " / ".join(f"{m:+.1f}" if qs == list(QUESTIONS[:4]) else f"{q} {m:+.1f}"
+                               for q, m in zip(qs, per_q)) + " |")
 
 
 if __name__ == "__main__":
