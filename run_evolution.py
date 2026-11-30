@@ -96,6 +96,12 @@ def main():
                    help="Judge each bred query this deep (default: judge_depth); gen0 keeps judge_depth.")
     p.add_argument("--history-in-prompt", action="store_true",
                    help="Component: show the breeder every query run with its yield, and yield by branch.")
+    p.add_argument("--coverage-map", action="store_true",
+                   help="Component: the breeder keeps a sub-topic map and tags each query; "
+                        "the prompt shows what each sub-topic's queries found.")
+    p.add_argument("--rethink-on-stall", action="store_true",
+                   help="Component: when fresh queries' yield halves, ask for a diagnosis "
+                        "and new angles in the next prompt.")
     p.add_argument("--run-id")
     args = p.parse_args()
 
@@ -130,6 +136,10 @@ def main():
         cfg["bred_depth"] = args.bred_depth
     if args.history_in_prompt:
         cfg["history_in_prompt"] = True
+    if args.coverage_map:
+        cfg["coverage_map"] = True
+    if args.rethink_on_stall:
+        cfg["rethink_on_stall"] = True
     labels_path = args.labels or cfg["labels_path"]
     question = args.question or cfg["question_id"]
     if not labels_path or not question:
@@ -208,6 +218,10 @@ def main():
     }
     if run.dedup:
         summary["children_rejected"] = dict(run.children_rejected)
+    if run.coverage:
+        summary["facets"] = len(run._facets)
+    if run.rethink:
+        summary["rethinks"] = run.rethinks
     with open(os.path.join(log_dir, "summary.json"), "w") as f:
         json.dump(summary, f, indent=2)
 

@@ -136,6 +136,21 @@ class EvolutionRun:
         # history_in_prompt: every query run, with its yield summed over generations.
         self.history = bool(cfg.get("history_in_prompt"))
         self._history = {}
+        # coverage_map: the breeder keeps a list of the question's sub-topics and tags
+        # each query with one; the prompt shows what each sub-topic's queries found.
+        self.coverage = bool(cfg.get("coverage_map"))
+        self._facets = {}             # lower-cased name -> name, in the breeder's order
+        self._facet_of = {}           # query_id -> lower-cased facet
+        self._facet_stats = {}        # lower-cased facet -> [queries, new_found, spent]
+        # rethink_on_stall: when fresh queries' yield falls below stall_ratio of what
+        # fresh queries found earlier in the run, the next prompt asks for a diagnosis
+        # and new angles. stall_window generations, then a cooldown of the same length.
+        self.rethink = bool(cfg.get("rethink_on_stall"))
+        self._fresh_yield = []        # (generation, new_found, spent) of first runs
+        self._last_rethink = None
+        self.rethinks = 0
+        self._notes_log = (open(os.path.join(log_dir, "breeder_notes.jsonl"), "x")
+                           if self.coverage or self.rethink else None)
         self._first_batches = []      # (generation, new_found, spent) of each new query's first run
         self._query_log = open(os.path.join(log_dir, "queries.jsonl"), "x")
         self._generation_log = open(os.path.join(log_dir, "generations.jsonl"), "x")
@@ -553,7 +568,76 @@ class EvolutionRun:
                 found, spent = context["branch_yield"].get(h["branch"], (0, 0))
                 context["branch_yield"][h["branch"]] = (found + h["new_found"],
                                                         spent + h["judgments_spent"])
+        if self.coverage:
+            context["coverage"] = [
+                {"facet": name, "queries": self._facet_stats.get(key, [0, 0, 0])[0],
+                 "new_found": self._facet_stats.get(key, [0, 0, 0])[1],
+                 "judgments_spent": self._facet_stats.get(key, [0, 0, 0])[2]}
+                for key, name in self._facets.items()]
         return context
+
+    # -- coverage_map and rethink_on_stall -----------------------------------
+
+    def _tally_facets(self, population, results):
+        """Add this generation's search results to the sub-topic of each query.
+        A query counts once toward its sub-topic's query total, on its first run."""
+        for q in population:
+            key = self._facet_of.get(q.query_id)
+            r = results.get(q.query_id)
+            if key is None or r is None:
+                continue
+            r["facet"] = self._facets.get(key, key)
+            stats = self._facet_stats.setdefault(key, [0, 0, 0])
+            stats[0] += q.born == r["generation"]
+            stats[1] += r["new_found"]
+            stats[2] += r["judgments_spent"]
+
+    def _record_fresh(self, population, results, generation):
+        for q in population:
+            r = results.get(q.query_id)
+            if q.origin == "bred" and q.born == generation and r and r["judgments_spent"]:
+                self._fresh_yield.append((generation, r["new_found"], r["judgments_spent"]))
+
+    def stall(self, generation):
+        """None, or the numbers the stall note shows. Fresh queries are bred queries on
+        their first run: their yield is what a newly written query is worth now, which
+        is the closest thing we have to the paper's novelty signal."""
+        window = self.cfg.get("stall_window", 2)
+        ratio = self.cfg.get("stall_ratio", 0.5)
+        if self._last_rethink is not None and generation - self._last_rethink < window + 1:
+            return None
+        gens = sorted({g for g, _, _ in self._fresh_yield})
+        if len(gens) < 2 * window:
+            return None
+        recent = [b for b in self._fresh_yield if b[0] in gens[-window:]]
+        earlier = [b for b in self._fresh_yield if b[0] not in gens[-window:]]
+        r = 100 * sum(b[1] for b in recent) / sum(b[2] for b in recent)
+        e = 100 * sum(b[1] for b in earlier) / sum(b[2] for b in earlier)
+        if r >= ratio * e:
+            return None
+        return {"window": window, "recent": r, "earlier": e}
+
+    def _take_notes(self, generation, context, children, first_id):
+        """After breeding: adopt the breeder's updated map, tag the children, log both."""
+        notes = getattr(self.breeder, "last_notes", None) or {}
+        if self.coverage:
+            for name in notes.get("facets") or []:
+                name = " ".join(str(name).split())[:120]
+                if name:
+                    self._facets.setdefault(name.lower(), name)
+            for i, child in enumerate(children):
+                name = " ".join((child.get("facet") or "").split())[:120]
+                if name:
+                    self._facets.setdefault(name.lower(), name)
+                    self._facet_of[f"g{generation + 1}q{first_id + i}"] = name.lower()
+        row = {"generation": generation, "stall": context.get("stall"),
+               "diagnosis": notes.get("diagnosis"),
+               "children": [{"query": c["query"], "branch": c["branch"],
+                             "facet": c.get("facet")} for c in children]}
+        if self.coverage:
+            row["facets"] = list(self._facets.values())
+        self._notes_log.write(json.dumps(row) + "\n")
+        self._notes_log.flush()
 
     def _fresh_children(self, context, n):
         """dedup_queries: ask for twice as many children as there are slots, and give a
@@ -603,6 +687,10 @@ class EvolutionRun:
             except BudgetExhausted:
                 self.exhausted = True
             found_now = self.found_in(results) + amp["found_ids"]
+            if self.coverage:
+                self._tally_facets(population, results)
+            if self.rethink:
+                self._record_fresh(population, results, generation)
 
             for result in results.values():
                 if self.history:
@@ -653,12 +741,22 @@ class EvolutionRun:
 
             n_new = size - len(elites)
             context = self.build_context(elites, dropped, results, found_now)
+            if self.rethink and n_new:
+                context["stall"] = self.stall(generation)
+                if context["stall"]:
+                    self._last_rethink = generation
+                    self.rethinks += 1
+                    s = context["stall"]
+                    self._say(f"  stall: fresh queries {s['recent']:.1f}/100 vs "
+                              f"{s['earlier']:.1f}/100 earlier -> rethink prompt")
             if self.dedup:
                 children = self._fresh_children(context, n_new)
             else:
                 children = self.breeder.breed(context, n_new) if n_new else []
                 if len(children) < n_new:  # keep the population size stable
                     children += self._filler().breed(context, n_new - len(children))
+            if self._notes_log and n_new:
+                self._take_notes(generation, context, children[:n_new], counter + 1)
             new_queries = []
             for child in children[:n_new]:
                 counter += 1
@@ -681,4 +779,6 @@ class EvolutionRun:
         self.ledger.close()
         self._query_log.close()
         self._generation_log.close()
+        if self._notes_log:
+            self._notes_log.close()
 

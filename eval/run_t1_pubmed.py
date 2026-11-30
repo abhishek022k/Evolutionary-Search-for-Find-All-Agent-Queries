@@ -32,6 +32,9 @@ ARMS = {
     "rw150x3c": ["rewriter.py", "--round-depth", "150", "--queries-per-call", "3"],
     # T2: the 3 survivors are the best 3 overall instead of the best 1 per method.
     "evoG": ["run_evolution.py", "--elite-mode", "global", "--elites-per-branch", "3"],
+    # RAAC-inspired (arXiv 2608.15191): Sid's history prompt plus a sub-topic map and a
+    # diagnose-and-pivot prompt when fresh queries' yield halves.
+    "covr": ["run_evolution.py", "--history-in-prompt", "--coverage-map", "--rethink-on-stall"],
 }
 CAPPED = {"rw150c", "rw150x3c"}  # writer calls capped at the matching evolution run's
 DEFAULT_ARMS = ["evo", "rw150", "rw25"]
@@ -109,12 +112,14 @@ def main():
     p.add_argument("--workers", type=int, default=3)
     p.add_argument("--max-dollars", type=float, default=5.0)
     p.add_argument("--arms", nargs="+", choices=list(ARMS), default=DEFAULT_ARMS)
+    p.add_argument("--questions", nargs="+", choices=QUESTIONS, default=QUESTIONS)
     args = p.parse_args()
 
     # The two rewriters on antibacterials first, next to the evolution run already done.
     jobs = [j for j in (("rw150", "antibacterials", 1), ("rw25", "antibacterials", 1))
             if j[0] in args.arms]
-    for question in QUESTIONS:
+    jobs = [j for j in jobs if j[1] in args.questions]
+    for question in args.questions:
         for seed in SEEDS:
             for arm in args.arms:
                 if (arm, question, seed) not in jobs:

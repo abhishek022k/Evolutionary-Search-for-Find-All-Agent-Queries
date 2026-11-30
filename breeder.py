@@ -82,6 +82,30 @@ SCHEMA = {
 }
 
 
+def schema_for(context):
+    """SCHEMA unchanged unless a coverage map or a stall note is in the context.
+
+    coverage_map adds `facets` (the breeder's sub-topic map, returned whole each call)
+    and a `facet` tag on every query. rethink_on_stall adds `diagnosis`. Both come
+    before `queries` so the model writes the plan before the queries."""
+    if "coverage" not in context and not context.get("stall"):
+        return SCHEMA
+    item = json.loads(json.dumps(SCHEMA["properties"]["queries"]["items"]))
+    props, required = {}, []
+    if context.get("stall"):
+        props["diagnosis"] = {"type": "string"}
+        required.append("diagnosis")
+    if "coverage" in context:
+        props["facets"] = {"type": "array", "items": {"type": "string"}}
+        required.append("facets")
+        item["properties"]["facet"] = {"type": "string"}
+        item["required"].append("facet")
+    props["queries"] = {"type": "array", "items": item}
+    required.append("queries")
+    return {"type": "object", "properties": props, "required": required,
+            "additionalProperties": False}
+
+
 class BreedingFailed(Exception):
     """The breeder could not produce usable queries."""
 
@@ -131,11 +155,54 @@ def build_prompt(context, n, words=SEC):
         parts.append(f"EXCERPTS FROM {w['DOCS']} THAT WERE RETRIEVED BUT NOT RELEVANT. Steer away\n"
                      "from this kind of material:\n" + "\n".join(lines) + "\n")
 
-    parts.append(
-        f"Write exactly {n} NEW queries that aim at relevant {w['docs']} the queries above "
-        f"would not reach. Spread them across branches. Each needs a one-line rationale "
-        f"naming what it reaches that the previous queries did not.")
+    if "coverage" in context:
+        parts.append(coverage_section(context["coverage"], w))
+
+    if context.get("stall"):
+        s = context["stall"]
+        parts.append(
+            f"THE SEARCH IS STALLING. New queries in the last {s['window']} generations found "
+            f"{s['recent']:.1f} new relevant {w['docs']} per 100 judged, against "
+            f"{s['earlier']:.1f} per 100 earlier in this run.\n"
+            f"Before writing queries, fill \"diagnosis\" with two sentences: why have recent "
+            f"queries stopped reaching new relevant {w['docs']}, and what kind of relevant "
+            f"{w['doc']} is the search still not reaching? Then make at least half of the new "
+            f"queries take an angle no query so far has used (a sub-topic not yet searched, "
+            f"different vocabulary, a different kind of {w['doc']}), not a variant of a "
+            f"recent query.\n")
+
+    ask = (f"Write exactly {n} NEW queries that aim at relevant {w['docs']} the queries above "
+           f"would not reach. Spread them across branches. Each needs a one-line rationale "
+           f"naming what it reaches that the previous queries did not.")
+    if "coverage" in context:
+        ask += (" Tag each with \"facet\": the sub-topic from the map it aims at. Return the "
+                "whole updated map in \"facets\".")
+    parts.append(ask)
     return "\n".join(parts)
+
+
+def coverage_section(coverage, w):
+    """coverage_map: the breeder's own sub-topic list, with what queries tagged to each
+    found. Built only from the question, the excerpts and the judged counts the prompt
+    already shows per query, never from labels or index terms."""
+    if not coverage:
+        return (f"SUB-TOPIC MAP: none yet. In \"facets\", list 8-15 distinct kinds of relevant "
+                f"{w['docs']} this question covers (narrower classes, specific instances, "
+                f"settings, kinds of study), from the question and the relevant excerpts.\n")
+    lines = []
+    for c in coverage:
+        if c["queries"]:
+            lines.append(f"  {c['facet']}: {c['queries']} queries, {c['new_found']} new in "
+                         f"{c['judgments_spent']} judgments")
+        else:
+            lines.append(f"  {c['facet']}: no queries yet")
+    return (f"SUB-TOPIC MAP: the kinds of relevant {w['docs']} this question covers, as you "
+            f"listed them, with what the queries aimed at each have found:\n"
+            + "\n".join(lines) + "\n"
+            f"Update the map in \"facets\": keep the names exactly, add sub-topics the "
+            f"excerpts show are missing. Aim most new queries at sub-topics with no queries "
+            f"yet, or whose queries are still finding new {w['docs']}. A sub-topic whose "
+            f"queries have stopped finding is covered.\n")
 
 
 def _clean(queries, n):
@@ -149,7 +216,10 @@ def _clean(queries, n):
         if key in seen:
             continue
         seen.add(key)
-        out.append({"branch": branch, "query": text, "rationale": q.get("rationale", "")})
+        clean = {"branch": branch, "query": text, "rationale": q.get("rationale", "")}
+        if q.get("facet"):
+            clean["facet"] = q["facet"].strip()
+        out.append(clean)
     return out[:n]
 
 
@@ -165,6 +235,16 @@ class StubBreeder:
     def breed(self, context, n):
         self.calls += 1
         out = self._rotations(context, n)
+        self.last_notes = None
+        if "coverage" in context:
+            # A fixed map of 4 stub sub-topics, so the run's bookkeeping can be tested.
+            facets = [c["facet"] for c in context["coverage"]] or [f"stub topic {i}"
+                                                                  for i in range(4)]
+            for i, q in enumerate(out):
+                q["facet"] = facets[(self.calls + i) % len(facets)]
+            self.last_notes = {"facets": facets}
+        if context.get("stall"):
+            self.last_notes = dict(self.last_notes or {}, diagnosis="stub diagnosis")
         if context.get("tried") is not None:
             return self._fresh(context, out, n)
         return _clean(out, n)
@@ -241,6 +321,10 @@ class LLMBreeder:
 
     def breed(self, context, n):
         prompt = self.prompt_for(context, n)
+        schema = schema_for(context)
+        # coverage_map / rethink_on_stall: the map and diagnosis of the last reply, read
+        # by evolve.py. None after a fallback, so a stale map is never reused as new.
+        self.last_notes = None
         last_error = None
         for _ in range(self.attempts):
             try:
@@ -249,7 +333,7 @@ class LLMBreeder:
                     max_tokens=self.max_tokens,
                     system=system_prompt(self.words),
                     messages=[{"role": "user", "content": prompt}],
-                    output_config={"format": {"type": "json_schema", "schema": SCHEMA}},
+                    output_config={"format": {"type": "json_schema", "schema": schema}},
                 )
             except self._anthropic.AuthenticationError:
                 raise SystemExit("The Anthropic API key was rejected. Put it in .env.")
@@ -264,11 +348,15 @@ class LLMBreeder:
                 continue
             text = "".join(b.text for b in response.content if b.type == "text")
             try:
-                queries = _clean(json.loads(text)["queries"], n)
+                parsed = json.loads(text)
+                queries = _clean(parsed["queries"], n)
             except (json.JSONDecodeError, TypeError, KeyError) as e:
                 last_error = f"bad output: {type(e).__name__}"
                 continue
             if queries:
+                if schema is not SCHEMA:
+                    self.last_notes = {k: parsed[k] for k in ("facets", "diagnosis")
+                                       if k in parsed}
                 return queries
             last_error = "no usable queries in the response"
 

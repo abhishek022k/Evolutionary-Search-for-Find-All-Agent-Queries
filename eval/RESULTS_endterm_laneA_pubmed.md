@@ -4,7 +4,8 @@ Run 2026-11-29 by Arnav. Code at `f82e9ae` (the default loop; Sid has since chec
 that the default still reproduces old runs judgment-for-judgment, and the rewriter
 tests pass on `a9d661b`). PubMed, budget 4,000, **Haiku 5.5** as breeder/writer for
 every arm, seeds 1-3, same `gen0_<question>.json` for every arm, same judge, same
-amplify. **Lane A paid total: $7.21** (72 runs) — over the ~$5 the plan allotted.
+amplify. **Lane A paid total: $7.37** (75 runs; $7.21 for T1/T2, $0.16 for the
+RAAC-inspired arm at the end) — over the ~$5 the plan allotted.
 
 ![recall vs judgments, T1 arms](results/t1_pubmed_f1.png)
 ![recall vs judgments, all arms at ~29 LLM calls](results/t1_pubmed_equal_calls.png)
@@ -74,9 +75,13 @@ Brackets: papers found, min-max over the 3 seeds.
    20+: 0.10 vs 0.12), so deepening is not what costs it. Per judgment, the two arms'
    search yields are within ~0.03 at every stage; the rewriter is slightly ahead between
    1,000 and 2,000 judgments. Amplify takes 17-18% of evolution's judgments against
-   10-12% for the rewriter, at similar yield. The gap (+2.1 mean) is small and its cause
-   is open. *(Corrected 2026-11-29: an earlier version of this item claimed fresh queries
-   beat deeper pages; the kept-vs-fresh yields above contradict that.)*
+   10-12% for the rewriter, at similar yield. *(Corrected 2026-11-29: an earlier version
+   of this item claimed fresh queries beat deeper pages; the kept-vs-fresh yields above
+   contradict that.)* **Answered by Sid** (`RESULTS_endterm_stage1.md`, three Haiku arms):
+   no survivors ties evolution (84.2), fresh queries judged 50 deep is worse (81.5), and
+   showing the breeder every query run with its yield (`--history-in-prompt`) closes the
+   gap (86.0 vs the rewriter's 86.2). The rewriter's edge was what its prompt shows. With
+   Sonnet the same prompt change does nothing (86.6 → 86.8).
 5. **More LLM calls buy recall.** Rewriter 25 has the best mean (88.0) and is best on 3
    of 4 questions (on water it is 6 papers behind the 3-per-call rewriter), at ~10x
    evolution's calls and ~17x its cost. The fair axis is calls or dollars, not only
@@ -109,22 +114,75 @@ Brackets: papers found, min-max over the 3 seeds.
 
 ```bash
 .venv/bin/python scripts/test_rewriter.py                       # 36 offline checks
+.venv/bin/python scripts/test_coverage.py                       # coverage / rethink checks
 .venv/bin/python -u eval/run_t1_pubmed.py --arms evo rw150 rw25 --max-dollars 6
 .venv/bin/python -u eval/run_t1_pubmed.py --arms rw150c rw150x3c evoG --max-dollars 7.5
 .venv/bin/python eval/analyze_t1_pubmed.py     # branch mix, yields, curves json
 .venv/bin/python eval/plot_t1_pubmed.py        # the two charts
+.venv/bin/python -u eval/run_t1_pubmed.py --arms covr --questions antibacterials --max-dollars 8.5
+.venv/bin/python eval/analyze_covr_pubmed.py antibacterials
 ```
 
 The driver skips run directories that exist and stops starting runs once the summed
 spend passes `--max-dollars`. Each run's `run_meta.json` and `summary.json` are in
 `eval/runs/pubmed_*_haiku_*` (the per-judgment logs are gitignored, ~237 MB).
 
+## RAAC-inspired arm: sub-topic map + rethink on stall — worse (Haiku, paid)
+
+Run 2026-11-30. Idea from *When Deep Research Agents Stagnate* (RAAC, arXiv 2608.15191):
+an agent's search stalls as new documents dry up, and a controller watching novelty and
+**criteria coverage** decides when to intervene with a fundamentally different query.
+Our fitness is already exact novelty and Sid's dedup is their query-diversity signal
+(null), so two pieces were new. Both are off by default in `run_evolution.py`:
+
+- `--coverage-map`: the breeder keeps a list of the question's sub-topics (built from the
+  question and the excerpts it already sees, never from MeSH), tags every query with one,
+  and the prompt shows what each sub-topic's queries found. It is told to aim at
+  sub-topics with no queries yet or whose queries are still finding.
+- `--rethink-on-stall`: when fresh queries' yield over the last 2 generations falls below
+  half of what fresh queries found earlier in the run, the next prompt asks for a
+  diagnosis of why the search stalled and for at least half the queries on new angles.
+  Cooldown 3 generations.
+
+Arm: Sid's `--history-in-prompt` + both switches, `antibacterials` only (the question
+with the most left to find), seeds 1-3, run ids `pubmed_covr_haiku_antibacterials_s<seed>`.
+3 runs, **$0.159**, 27-28 calls, 0 fallbacks. Each run's maps and diagnoses are in its
+`breeder_notes.jsonl`. `eval/analyze_covr_pubmed.py` prints everything below.
+
+| arm | 1,000 | 2,000 | 3,000 | 4,000 | found at 4,000 by seed |
+|---|---:|---:|---:|---:|---|
+| evolution | 32.3 | 52.4 | 64.2 | 69.7 | 1277, 1287, 1285 |
+| evolution + history (Sid) | 31.2 | 54.0 | 64.9 | 71.0 | 1267, 1354, 1302 |
+| history + map + rethink | 30.0 | 49.7 | 58.8 | **65.5** | 1216, 1191, 1208 |
+
+1. **−78 papers against evolution and −103 against evolution + history.** No seed of
+   the new arm reaches the lowest seed of either baseline.
+2. **The map fragments the search.** It grows from 12-14 sub-topics to 62-69, nearly every
+   one with 1-4 queries. Relevant papers are not spread evenly over sub-topics. A few
+   broad clusters hold most of them, and "no queries yet" sub-topics such as
+   organometallic complexes or short-course antibiotic therapy are small. bm25 is where
+   it shows: yield 0.34 vs 0.52 between 1,000 and 2,000 judgments, and 0.16 vs 0.29
+   between 2,000 and 3,000. The map does move judgments to exact (11% vs 6-9%, at 0.55),
+   but not enough to make up for it.
+3. **The rethink step does not pivot.** It fired 4-5 times a run. Fresh queries written
+   at a stall found 9.6-13.3 new per 100, the same as the 2 generations before
+   (12.4-13.9). The diagnoses read well ("recent queries have saturated the mainstream
+   vocabulary ...") but the queries that follow them do not find more. The 2 generations
+   after are higher (16.5-20.8), but the trigger fires on a dip, so some recovery is
+   expected anyway. It touched ~6% of judgments, too few to cause the loss in item 1.
+4. **Why it fails here when it works for RAAC:** coverage suits questions where every
+   criterion must get some evidence. Find-all recall is the opposite. A judgment is
+   worth most where relevant papers are dense, and an even spread over sub-topics sends
+   judgments where they are sparse. Not worth tuning or running on the other questions.
+
 ## Open — suggested next
 
 - **Every arm stagnates the same way:** search yield falls from ~0.33 per judgment
   (first 1,000) to 0.02-0.05 (last 1,000) on three questions, where 91-96% is already
-  found. Only `antibacterials` has room (~550 left, late yield 0.10-0.16), so test new
-  loop ideas there first.
-- **Does it hold with Sonnet?** 3-per-call rewriter vs evolution on 2 questions, 1 seed,
-  next to Sid's runs: ~$1.5.
+  found. On `antibacterials` Sid finds that the 232 papers no run reaches are mostly
+  key noise (sirolimus and other incidental antibacterials). A single run's other misses
+  are found by other runs, but splitting the budget across runs loses 6-9 points.
+- A Sonnet check of the 3-per-call rewriter is now low priority: Sid's Sonnet history
+  run suggests a strong breeder gets from one generation what a weak one needs spelled
+  out.
 - SEC and TRQA columns of T1 still to do for Lane A; ReAct baseline not built.
