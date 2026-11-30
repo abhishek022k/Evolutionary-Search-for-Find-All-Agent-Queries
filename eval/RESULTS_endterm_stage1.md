@@ -3,6 +3,23 @@
 Raw outputs behind Stage 1 numbers in `endterm_plan.md`, recorded so nobody re-runs
 them to find out what they said.
 
+> **What the PubMed results support (read this before quoting a number).** Intervals
+> from `eval/paired_ci.py`, last section.
+>
+> 1. **Iterating beats static fusion.** Evolution +11.2 recall points over RRF at 4,000
+>    [+7.0, +15.2], ahead on all 12 question-seed pairs; Sonnet +13.7 [+10.4, +16.9].
+> 2. **Population and novelty selection do not beat a rewriter.** The 3-per-call
+>    rewriter is +2.1 [+0.3, +3.9] over evolution at equal LLM calls. Removing survivors
+>    ties evolution; judging fresh queries deeper loses.
+> 3. **What the query writer can see is what matters.** History in the breeder prompt
+>    ties the rewriter (−0.2 [−1.6, +1.5]), on Haiku. On Sonnet it does nothing.
+>
+> So the +13.7 headline measures *iterating vs. not*, the plan's "of course iterating
+> beats not iterating". It is not evidence for evolution over an adaptive baseline;
+> lead the report with 1-3, the paper the plan calls "when population search helps and
+> when a single rewriting agent suffices". With 4 questions no comparison can reach
+> p < 0.05 at the question level (sign-flip floor 0.125); report intervals, not p.
+
 ---
 
 ## Lane B — where the embedding's misses sit
@@ -395,6 +412,9 @@ Recall %:
    1.4-2.5 points ahead from 1,000 to 3,000.
 3. Caveat: one seed per question. The stub's seed spread was 1-4 points, well below
    these gaps.
+4. **Superseded as a method claim (2026-11-29).** This is evolution vs. *static* RRF.
+   Against the adaptive rewriter at equal calls (Lane A, Haiku, 3 seeds) evolution is
+   2.1 points *behind* [+0.3, +3.9]; see the box at the top and the CI section.
 
 ## Stage 2 Phase A — would stratified immigrants pay on PubMed? No (free replay)
 
