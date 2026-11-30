@@ -96,6 +96,8 @@ def main():
                    help="Judge each bred query this deep (default: judge_depth); gen0 keeps judge_depth.")
     p.add_argument("--history-in-prompt", action="store_true",
                    help="Component: show the breeder every query run with its yield, and yield by branch.")
+    p.add_argument("--fuse-population", choices=["gen0", "all"],
+                   help="Component: judge the population's RRF consensus, not each query's top.")
     p.add_argument("--run-id")
     args = p.parse_args()
 
@@ -130,6 +132,8 @@ def main():
         cfg["bred_depth"] = args.bred_depth
     if args.history_in_prompt:
         cfg["history_in_prompt"] = True
+    if args.fuse_population:
+        cfg["fuse_population"] = args.fuse_population
     labels_path = args.labels or cfg["labels_path"]
     question = args.question or cfg["question_id"]
     if not labels_path or not question:

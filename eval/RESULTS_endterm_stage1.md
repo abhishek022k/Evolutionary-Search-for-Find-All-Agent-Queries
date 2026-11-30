@@ -738,3 +738,46 @@ variance only, not seed variance.
 
 Reproduce: `find eval/runs -name '*.jsonl.xz' -exec xz -dk {} +`, then
 `.venv/bin/python eval/paired_ci.py` (or `paired_ci.py <armA> <armB>`).
+
+---
+
+## Fused judgment allocation on PubMed — stub cannot judge it (free)
+
+Run 2026-11-29. TRQA's one significant win (`fuse_population`, +0.074 at k=100,
+p=0.0034) ported to the shared loop as `--fuse-population {gen0,all}`, off by default
+(the default loop still reproduces `lb_meta_off_water_pollutants_s1` byte for byte).
+Each generation, fuse every query's ranking with RRF and judge the consensus in the
+same allowance; each judgment is credited to the query that ranked it best. Stub
+breeder, seeds 1-3, 4 questions, budget 4,000, run ids `lb_fuse_{all,gen0}_<q>_s<seed>`,
+control `lb_meta_off_*`. 24 runs, $0. `eval/paired_ci.py`, recall points:
+
+| A minus B | 250 | 500 | 1,000 | 2,000 | 4,000 |
+|---|---:|---:|---:|---:|---:|
+| fuse all − off | +1.1 [+0.8, +1.4] | +0.9 [−0.1, +2.0] | −2.2 [−5.7, +0.0] | −6.5 [−12.3, −0.8] | −8.1 [−18.5, +2.2] |
+| fuse gen0 − off | +0.6 [+0.3, +0.8] | +0.4 [−0.2, +0.8] | −1.6 [−3.4, +0.1] | −1.2 [−2.4, −0.4] | +1.1 [−0.4, +2.6] |
+
+At 4,000, fuse all per question: water −14.5, susceptibility −22.1, antibacterials +3.3,
+combination +1.0.
+
+1. **The early gain is real and small.** Fusing generation 0 is ahead on all 12 pairs
+   at 250 (+0.6; +1.1 fusing every generation), the low-budget gap TRQA closed. It is
+   gone by 1,000.
+2. **Fusing every generation collapses on two questions, and the stub is why it cannot
+   be judged here.** The stub breeds by rotating a parent's words, and BM25 ignores word
+   order, so a stub child often returns its parent's exact ranking. Fusion rewards
+   agreement, so these copies vote their own ranking to the top: in
+   `susceptibility_testing` s1 only 28 of 150 query slots were distinct queries (control
+   42 of 158), and amplify judged 350 against 650. A real breeder does not write copies.
+3. **A real weakness the stub exposed: credit starvation.** A query is credited only for
+   filings it ranked best, so 84 of 144 bred slots were credited 0 judgments (control
+   22 of 152). `select_elites` drops any query that spent 0 as exhausted, though these
+   still had unjudged results. Under fusion "exhausted" should mean "nothing unjudged
+   left", not "credited nothing". TRQA's port has the same rule.
+4. **The `antibacterials` +3.3 at 4,000 is the stub stall, not fusion.** The control
+   runs stall at ~2,960 judgments and carry recall forward; the fused runs reach
+   4,000. At 2,000, where both are running, it is +1.1.
+
+**Next, if anything:** fix the credit rule (free), then a Haiku check of `gen0` and `all`
+against `pubmed_evo_haiku` (12-24 runs, $0.30-0.60, needs approval). Expect a small
+early gain at most: PubMed's dense answer sets reward fresh queries over consensus,
+which is why Arnav's breadth result did not transfer to TRQA either.

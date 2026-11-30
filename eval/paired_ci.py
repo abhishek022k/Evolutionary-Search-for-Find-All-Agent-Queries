@@ -30,7 +30,7 @@ RUNS = "eval/runs"
 LABELS = "collections/pubmed/data/labels_mesh.jsonl"
 QUESTIONS = ("water_pollutants", "susceptibility_testing", "antibacterials", "combination_chemo")
 SEEDS = (1, 2, 3)
-BUDGETS = (1000, 2000, 4000)
+BUDGETS = (250, 500, 1000, 2000, 4000)
 ARMS = {
     "rrf": "cmp_rrf_gen0_{q}",                       # static: gen0 fused, judged top-down
     "evo": "pubmed_evo_haiku_{q}_s{s}",              # Lane A: default loop, Haiku
@@ -48,11 +48,14 @@ ARMS = {
     "meta_off": "lb_meta_off_{q}_s{s}",
     "meta_own": "lb_meta_own_{q}_s{s}",              # --metadata-amplify, own key hidden
     "meta_all4": "lb_meta_all4_{q}_s{s}",            # ... all four questions' keys hidden
+    "fuse_all": "lb_fuse_all_{q}_s{s}",              # --fuse-population all (stub)
+    "fuse_gen0": "lb_fuse_gen0_{q}_s{s}",            # --fuse-population gen0 (stub)
 }
 COMPARISONS = (("evo", "rrf"), ("sonnet", "rrf"), ("rw3", "evo"), ("rw1", "evo"),
                ("hist", "evo"), ("hist", "rw3"), ("no_survivors", "evo"), ("d50", "evo"),
                ("sonnet_hist", "sonnet"), ("meta_own", "meta_off"), ("meta_all4", "meta_off"),
-               ("meta_all4", "meta_own"))
+               ("meta_all4", "meta_own"), ("fuse_all", "meta_off"), ("fuse_gen0", "meta_off"),
+               ("fuse_all", "fuse_gen0"))
 
 
 def runs_of(arm, q):
