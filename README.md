@@ -22,7 +22,7 @@ sees its query history; showing the breeder that history is what closes the gap.
 | `run_evolution.py`, `baseline.py` | run an evolution arm / the RRF baseline into `eval/runs/<id>/` |
 | `collections/{sec,pubmed,trqa}/` | one config per collection; data is gitignored and rebuilt by scripts |
 | `scripts/`, `scripts/pubmed/`, `scripts/trqa/` | collection builders, analyses, tests |
-| `eval/` | write-ups (`RESULTS_*.md`), `paired_ci.py`, `plot_recall.py`, `report.py` |
+| `eval/` | write-ups (`RESULTS_*.md`), `paired_ci.py`, `branch_yield.py`, `plot_recall.py`, `report.py` |
 | `endterm_plan.md`, `LANE_C.md` | the plan, by lane; Lane C's live tracker |
 
 | collection | documents | questions | labels |

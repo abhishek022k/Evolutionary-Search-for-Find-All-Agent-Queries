@@ -815,3 +815,38 @@ The control replicates Lane A's evolution: −0.2 [−1.6, +1.3] at 4,000.
 Reproduce: `run_evolution.py --config collections/pubmed/config.json --question <q>
 --gen0 collections/pubmed/gen0_<q>.json --seed <s> [--fuse-population all]`, then
 `eval/paired_ci.py haiku_fuse haiku_ctl`.
+
+## Branch mix by measured yield — checked from logs, not built (free)
+
+Checked 2026-11-29. The proposal was to let each branch's measured finds per judgment set
+how many bred slots it gets, because `exact` reports about twice the yield of the other
+branches (28.1 vs 62.2 per 100 on the first Sonnet run, and the `branch_yield` line in the
+history prompt). The committed logs say the gap is not a slot shortage. Bred queries
+only, generations split into thirds of each run, `eval/branch_yield.py`:
+
+| runs | branch | bred queries | judgments | early: per 100 / judged per query / judged 0 | mid | late |
+|---|---|---:|---:|---|---|---|
+| `lb_haiku_ctl` (12) | bm25 | 38% | 50% | 28.6 / 25.0 / 0% | 13.0 / 24.4 / 2% | 4.3 / 23.4 / 2% |
+| | embedding | 34% | 45% | 24.4 / 25.0 / 0% | 7.1 / 25.0 / 0% | 5.3 / 25.0 / 0% |
+| | exact | 28% | 5% | 50.2 / 5.7 / 57% | 6.2 / 2.6 / 74% | 5.8 / 2.0 / 85% |
+| `pubmed_hist_haiku` (12) | bm25 | 36% | 46% | 29.8 / 25.0 / 0% | 11.8 / 23.9 / 2% | 5.2 / 24.7 / 0% |
+| | embedding | 33% | 44% | 26.2 / 25.0 / 0% | 9.5 / 25.0 / 0% | 4.5 / 24.8 / 0% |
+| | exact | 31% | 9% | 40.9 / 7.5 / 42% | 18.2 / 4.6 / 56% | 8.6 / 4.4 / 58% |
+| `paid_sonnet_hist` (4) | bm25 | 38% | 48% | 33.3 / 25.0 / 0% | 8.4 / 25.0 / 0% | 4.2 / 24.6 / 0% |
+| | embedding | 35% | 44% | 28.6 / 25.0 / 0% | 9.7 / 25.0 / 0% | 4.4 / 24.7 / 0% |
+| | exact | 27% | 8% | 51.6 / 5.7 / 46% | 19.4 / 6.9 / 51% | 7.2 / 5.7 / 57% |
+
+1. **`exact` already gets its share of slots** (27-31%). It gets 5-9% of the
+   judgments because a literal phrase matches few unjudged abstracts: 2-8 per query,
+   and 42-85% of `exact` queries judge nothing at all.
+2. **Its yield lead is mostly an opening effect.** Early it is 1.5-1.8× bm25. From the
+   middle third it is behind bm25 in the Haiku control (6.2 vs 13.0) and ahead in the
+   history runs (18.2-19.4 vs 8.4-11.8), but on 2-7 judgments per query. The run-wide
+   average is carried by the opening.
+3. **So a yield-driven mix would move slots into `exact`, and most of them would sit
+   empty.** Refilling empty slots is what `--dedup-queries` does, and with Sonnet it cut
+   empty slots from 19 to 1 and 30 to 7 without moving recall (loop-rewrite check above).
+   A query-level Thompson bandit (`--allocate-judgments`) was flat too. Not built.
+4. What the table does show: from the middle third on, every branch yields about 4-10
+   per 100. The limit is which relevant abstracts any query reaches, not how the slots
+   are split.
