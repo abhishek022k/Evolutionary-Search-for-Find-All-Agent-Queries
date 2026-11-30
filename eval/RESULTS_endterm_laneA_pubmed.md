@@ -7,20 +7,34 @@ every arm, seeds 1-3, same `gen0_<question>.json` for every arm, same judge, sam
 amplify. **Lane A paid total: $7.37** (75 runs; $7.21 for T1/T2, $0.16 for the
 RAAC-inspired arm at the end) — over the ~$5 the plan allotted.
 
+> **Update 2026-11-30.** Sid ran evolution, history and this file's 3-per-call rewriter
+> on 6 more PubMed questions (`RESULTS_endterm_stage1.md`, top box and last sections).
+> Over all 10, the rewriter beats evolution at equal LLM calls, **+2.1 [+0.8, +3.5],
+> p = 0.004**, and history in the prompt does not close the gap. Items 3 and 4 below are
+> updated to match. Per-judgment logs for every Lane A run are now committed
+> (xz), so `eval/paired_ci.py` can use them at any budget.
+
 ![recall vs judgments, T1 arms](results/t1_pubmed_f1.png)
 ![recall vs judgments, all arms at ~29 LLM calls](results/t1_pubmed_equal_calls.png)
 
 ## Arms
 
-| arm | what it is | LLM calls / run | $ / run |
-|---|---|---:|---:|
-| RRF gen0 | static: the 6 gen0 queries fused, judged top-down | 0 | 0 |
-| **evolution** | `run_evolution.py`, default loop | 29 | 0.024 |
-| evolution, global elites | `--elite-mode global --elites-per-branch 3` | 27 | 0.021 |
-| rewriter 25 | `rewriter.py --round-depth 25` | ~300 | 0.408 |
-| rewriter 150 | `rewriter.py --round-depth 150` | ~97 | 0.092 |
-| rewriter, 1 query/call, capped | `--round-depth 150 --max-calls <evo's calls>` | 29 | 0.024 |
-| rewriter, 3 queries/call, capped | same + `--queries-per-call 3` (50 judged each) | 29 | 0.031 |
+| arm | what it is | LLM calls / run | input tokens / run | output tokens / run | $ / run |
+|---|---|---:|---:|---:|---:|
+| RRF gen0 | static: the 6 gen0 queries fused, judged top-down | 0 | 0 | 0 | 0 |
+| **evolution** | `run_evolution.py`, default loop | 29 | 159k | 16.6k | 0.024 |
+| evolution, global elites | `--elite-mode global --elites-per-branch 3` | 27 | 148k | 13.4k | 0.021 |
+| evolution + history (Sid) | `--history-in-prompt` | 29 | 229k | 18.8k | 0.032 |
+| rewriter 25 | `rewriter.py --round-depth 25` | ~300 | 3,372k | 141.5k | 0.408 |
+| rewriter 150 | `rewriter.py --round-depth 150` | ~97 | 730k | 37.7k | 0.092 |
+| rewriter, 1 query/call, capped | `--round-depth 150 --max-calls <evo's calls>` | 29 | 190k | 10.6k | 0.024 |
+| rewriter, 3 queries/call, capped | same + `--queries-per-call 3` (50 judged each) | 29 | 226k | 16.2k | 0.031 |
+
+Means over the original 4 questions x 3 seeds. **Calls are matched, tokens are not:** the
+3-per-call rewriter reads 1.4x evolution's input tokens (its prompt lists every query
+run so far) and costs 1.27x. Sid's history arm adds the same list to evolution and reads
+the same tokens as the rewriter (over 10 questions: 235k vs 236k), so the token-matched
+comparison is rewriter vs evolution + history (item 4).
 
 **The rewriter** (`rewriter.py`, new) is the iterative-LLM adaptive baseline from the
 plan. It subclasses `EvolutionRun`, so search, judge, amplify, excerpts and logs are
@@ -62,12 +76,12 @@ Brackets: papers found, min-max over the 3 seeds.
    water and antibacterials, ties on the other two). The capped rewriter burns its 29
    calls by ~1,450 judgments and then spends **69%** of its search judgments replaying
    old queries.
-3. **But that lead is batch size, not selection.** A rewriter that writes 3 queries per
-   call — same calls, same queries written, about the same cost — **ties or beats
-   evolution on all 4 questions** (+2.1 mean). Only `susceptibility_testing` is clear
-   (528-531 vs 500-507, seed ranges do not overlap); the other three are within the seed
-   spread. On PubMed with Haiku we cannot claim that population + novelty selection is
-   what makes evolution work.
+3. **A rewriter writing 3 queries per call beats evolution.** Same calls, same number of
+   queries written: it **ties or beats evolution on all 4 questions** (+2.1 mean). Only
+   `susceptibility_testing` is clear on its own (528-531 vs 500-507). Sid's 6 added
+   questions settle it: **over 10 questions +2.1 [+0.8, +3.5], 23 of 30 pairs, 9 of 10
+   questions, p = 0.004**, the same size on the new 6 (+2.0) as on these 4. On PubMed
+   with Haiku, population + novelty selection is not what makes iterating work.
 4. **Why is not settled — and it is not survivor depth.** Evolution spends 45% of its
    search judgments continuing survivors; the 3-per-call rewriter never repeats a query
    (91% fresh). But inside evolution, kept and fresh queries find about the same per
@@ -77,11 +91,13 @@ Brackets: papers found, min-max over the 3 seeds.
    1,000 and 2,000 judgments. Amplify takes 17-18% of evolution's judgments against
    10-12% for the rewriter, at similar yield. *(Corrected 2026-11-29: an earlier version
    of this item claimed fresh queries beat deeper pages; the kept-vs-fresh yields above
-   contradict that.)* **Answered by Sid** (`RESULTS_endterm_stage1.md`, three Haiku arms):
+   contradict that.)* Sid tested three explanations (`RESULTS_endterm_stage1.md`, Haiku):
    no survivors ties evolution (84.2), fresh queries judged 50 deep is worse (81.5), and
-   showing the breeder every query run with its yield (`--history-in-prompt`) closes the
-   gap (86.0 vs the rewriter's 86.2). The rewriter's edge was what its prompt shows. With
-   Sonnet the same prompt change does nothing (86.6 → 86.8).
+   showing the breeder every query run with its yield (`--history-in-prompt`) seemed to
+   close the gap on these 4 (86.0 vs 86.2). **It did not replicate on 10 questions:**
+   history adds +0.7 [−0.6, +1.9] to evolution, and the rewriter still beats evolution +
+   history by **+1.4 [+0.1, +2.9], p = 0.045**, at equal calls *and* equal tokens. With
+   Sonnet, history does nothing (86.6 → 86.8). The cause of the rewriter's edge is open.
 5. **More LLM calls buy recall.** Rewriter 25 has the best mean (88.0) and is best on 3
    of 4 questions (on water it is 6 papers behind the 3-per-call rewriter), at ~10x
    evolution's calls and ~17x its cost. The fair axis is calls or dollars, not only
@@ -182,7 +198,12 @@ with the most left to find), seeds 1-3, run ids `pubmed_covr_haiku_antibacterial
   found. On `antibacterials` Sid finds that the 232 papers no run reaches are mostly
   key noise (sirolimus and other incidental antibacterials). A single run's other misses
   are found by other runs, but splitting the budget across runs loses 6-9 points.
-- A Sonnet check of the 3-per-call rewriter is now low priority: Sid's Sonnet history
-  run suggests a strong breeder gets from one generation what a weak one needs spelled
-  out.
-- SEC and TRQA columns of T1 still to do for Lane A; ReAct baseline not built.
+- **Does the rewriter's edge hold with Sonnet?** Every rewriter run is Haiku; Sid has
+  Sonnet evolution on the original 4 (one seed).
+- **Does it hold on TRQA?** Abhishek's TRQA arms (no survivors, population 12) test
+  evolution variants, not the rewriter; on TRQA breeding re-ranks rather than explores
+  (`a4b5415`), where on PubMed 79% of evolution's extra finds are new territory (Sid,
+  `93ff719`). The rewriter has not been run there.
+- T2 on PubMed: novelty fitness off (`--fitness-mode raw`; a null on TRQA, where 65% of
+  selections are all-zero ties against 8-9% here) and population 12 vs 6.
+- SEC column of T1 (one question); ReAct baseline not built.
