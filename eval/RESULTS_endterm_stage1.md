@@ -8,17 +8,22 @@ them to find out what they said.
 >
 > 1. **Iterating beats static fusion.** Evolution +11.2 recall points over RRF at 4,000
 >    [+7.0, +15.2], ahead on all 12 question-seed pairs; Sonnet +13.7 [+10.4, +16.9].
+>    **Over all 10 questions** (Haiku, 3 seeds): +10.9 [+7.4, +14.6], 30/30 pairs ahead,
+>    sign-flip p = 0.002, the smallest 10 questions allow (last section).
 > 2. **Population and novelty selection do not beat a rewriter.** The 3-per-call
 >    rewriter is +2.1 [+0.3, +3.9] over evolution at equal LLM calls. Removing survivors
 >    ties evolution; judging fresh queries deeper loses.
-> 3. **What the query writer can see is what matters.** History in the breeder prompt
->    ties the rewriter (−0.2 [−1.6, +1.5]), on Haiku. On Sonnet it does nothing.
+> 3. **History in the breeder prompt is not shown to help.** On the original 4 it ties
+>    the rewriter (−0.2 [−1.6, +1.5]), on Haiku; on Sonnet it does nothing. Over all 10
+>    questions it adds +0.7 [−0.6, +1.9] to the default loop at 4,000 (p = 0.27): +2.2 on
+>    the original 4, −0.3 on the 6 added. The rewriter arms exist on the original 4 only.
 >
 > So the +13.7 headline measures *iterating vs. not*, the plan's "of course iterating
 > beats not iterating". It is not evidence for evolution over an adaptive baseline;
 > lead the report with 1-3, the paper the plan calls "when population search helps and
 > when a single rewriting agent suffices". With 4 questions no comparison can reach
-> p < 0.05 at the question level (sign-flip floor 0.125); report intervals, not p.
+> p < 0.05 at the question level (sign-flip floor 0.125); comparisons over all 10 can
+> (floor 0.002). Report intervals either way.
 
 ---
 
@@ -924,3 +929,50 @@ so the existing four-question tables are unchanged.
 Reproduce: `build_collection.py`, then `baseline.py --question <q> --gen0
 collections/pubmed/gen0_<q>.json --budget 4000 --run-id cmp_rrf_gen0_<q>` and
 `run_evolution.py --stub ... --seed 1 --run-id lb_stub_new_<q>_s1`.
+
+## Paid runs on the 6 added questions — Haiku control and history arm
+
+Run 2026-11-30, approved by Sid. Haiku 5.5, seeds 1-3, budget 4,000, the 6 added
+questions: the default loop (`lb_haiku_ctl_<q>_s<seed>`, same settings as the control on
+the original 4) and `--history-in-prompt` (`pubmed_hist_haiku_<q>_s<seed>`, same settings
+as Lane A's history runs). 36 runs, **$1.081** ($0.469 control, $0.612 history), 0 breeder
+fallbacks. `paired_ci.py` pools these with the original 4 automatically.
+
+**Evolution vs. static RRF, all 10 questions** (`paired_ci.py haiku_ctl rrf`):
+
+| budget | control − RRF | 95% CI | p (10 q) | pairs ahead |
+|---:|---:|---|---:|---:|
+| 250 | −0.9 | [−1.9, +0.0] | 0.102 | 8/30 |
+| 500 | +1.2 | [−0.5, +3.1] | 0.227 | 17/30 |
+| 1,000 | +4.6 | [+1.8, +7.4] | 0.020 | 25/30 |
+| 2,000 | +8.3 | [+5.3, +11.5] | 0.002 | 28/30 |
+| 4,000 | **+10.9** | [+7.4, +14.6] | **0.002** | **30/30** |
+
+Per question at 4,000: antivirals +22.8, hypoglycemics +17.0, water +14.9, antibacterials
++12.2, susceptibility +10.4, kinase inhibitors +9.7, adherence +7.8, combination +6.5,
+postop +4.0, health_kap +3.4.
+
+**History in the prompt, all 10 questions** (`paired_ci.py hist haiku_ctl`):
+
+| budget | history − control | 95% CI | p (10 q) | pairs ahead |
+|---:|---:|---|---:|---:|
+| 250 | +0.2 | [−0.2, +0.5] | 0.230 | 12/30 |
+| 1,000 | +0.7 | [−0.5, +1.9] | 0.207 | 17/30 |
+| 2,000 | +1.5 | [−0.2, +3.3] | 0.117 | 18/30 |
+| 4,000 | +0.7 | [−0.6, +1.9] | 0.266 | 20/30 |
+
+Per question at 4,000: original 4 +1.5 / +4.5 / +1.7 / +0.9, added 6 +0.2 / −0.6 / +0.5 /
++0.0 / −2.2 / +0.1.
+
+1. **The headline is now significant at the question level.** Evolution beats static RRF
+   on all 10 questions by 4,000 (every one of 30 pairs), and from 2,000 on p is at its
+   floor. It is behind at 250, as on the original 4, before any breeding has paid off.
+2. **The lead tracks the room.** Largest where the key reaches documents that never use
+   the question's words (antivirals, via PA: +22.8). Smallest on health_kap and
+   postop_complications, where RRF already sits highest or the answer set is broad.
+3. **History's gain did not replicate.** +2.2 on the original 4 was the basis for "what
+   the query writer can see is what matters"; on 6 fresh questions it is −0.3. Over 10 it
+   is +0.7 and the interval covers zero. Do not claim it.
+4. Open: the method comparison (evolution vs. the rewriter at equal calls) is still on
+   the original 4 only. Running Lane A's rewriter arms on the 6 added questions is what
+   would make that claim testable at p < 0.05.

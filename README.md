@@ -8,9 +8,10 @@ per judgment, find more of them than static retrieval or a single rewriting agen
 the same judgment budget?
 
 **Where it stands** (details in [`eval/RESULTS_endterm_stage1.md`](eval/RESULTS_endterm_stage1.md)):
-on PubMed, iterating beats static RRF fusion by 11-14 recall points at 4,000 judgments,
-on every question and seed. Evolution's selection adds nothing over an LLM rewriter that
-sees its query history; showing the breeder that history is what closes the gap.
+on PubMed, iterating beats static RRF fusion by 11 recall points at 4,000 judgments
+(+10.9 [+7.4, +14.6], 10 questions, all 30 question-seed pairs, p = 0.002). On the
+original 4 questions, evolution's selection adds nothing over an LLM rewriter at equal
+calls; showing the breeder its query history is not shown to help (+0.7, 10 questions).
 
 ## Layout
 

@@ -1,0 +1,111 @@
+{
+  "run_id": "pubmed_hist_haiku_health_kap_s3",
+  "arm": "evolution",
+  "started": "2026-11-30 01:14:19",
+  "git_commit": "77b40708ba38fbc235a0cecf67005bf9b132827b",
+  "seed": 3,
+  "budget": 4000,
+  "question_id": "health_kap",
+  "labels_path": "collections/pubmed/data/labels_mesh.jsonl",
+  "labels_sha256": "0ec8de9babd4685da52e9ab2fafead471d69123766d45995ed8d6a377bfeec84",
+  "filings_path": "collections/pubmed/data/filings.jsonl",
+  "filings_sha256": "82e2fd62c998746c651643047c956271c13c1ef4693af8df1046857c38230d66",
+  "gen0_path": "collections/pubmed/gen0_health_kap.json",
+  "gen0_sha256": "a2c341146ff0ab64563c59bc1ef91b3260c18aee2f1473ad2fae141db86a51bf",
+  "population_size": 6,
+  "pilot": false,
+  "index_dir": "collections/pubmed/index/full",
+  "breeder": "claude-haiku-5-5",
+  "stub_breeder": false,
+  "filings_in_scope": 72297,
+  "relevant_in_scope": 540,
+  "config": {
+    "seed": 2020,
+    "filings_path": "collections/pubmed/data/filings.jsonl",
+    "sections": [
+      "abstract"
+    ],
+    "chunk_words": 2000,
+    "chunk_overlap": 0,
+    "embedding_model": "BAAI/bge-small-en-v1.5",
+    "index_dir": "collections/pubmed/index/full",
+    "index_type": "flat",
+    "hnsw_m": 32,
+    "ef_construction": 200,
+    "ef_search": 2500,
+    "search_k": 2000,
+    "labels_path": "collections/pubmed/data/labels_mesh.jsonl",
+    "question_id": "antibacterials",
+    "judgment_budget": 4000,
+    "judge_depth": 25,
+    "amplify_cap": 25,
+    "amplify_k": 200,
+    "elites_per_branch": 1,
+    "breeder_model": "claude-haiku-5-5",
+    "max_generations": 40,
+    "metadata_amplify": false,
+    "metadata_path": "collections/pubmed/data/mesh.jsonl",
+    "metadata_hidden_path": "collections/pubmed/data/mesh_hidden.json",
+    "corpus": {
+      "corpus": "PubMed/MEDLINE biomedical abstracts",
+      "doc": "abstract",
+      "docs": "abstracts",
+      "authors": "authors",
+      "chunk": "a 200-word abstract",
+      "exact_examples": "\"randomized controlled trial\", \"case report\",\n           \"in vitro\", \"dose-dependent\""
+    },
+    "questions": {
+      "water_pollutants": {
+        "question": "Is this abstract about chemical water pollutants? MeSH scope note: Chemical compounds which pollute the water of rivers, streams, lakes, the sea, reservoirs, or other bodies of water.",
+        "yes": "The pollutants are a subject of the study. Narrower kinds count, such as landfill leachate.",
+        "no": "Water or chemicals mentioned only in passing, when the pollution itself is not studied."
+      },
+      "susceptibility_testing": {
+        "question": "Is this abstract about microbial sensitivity tests? MeSH scope note: Any tests that demonstrate the relative efficacy of different chemotherapeutic agents against specific microorganisms (i.e., bacteria, fungi, viruses).",
+        "yes": "Such a test is performed or studied. Narrower kinds count, such as minimum inhibitory concentration, bacterial, fungal or viral drug sensitivity tests, and antibiograms.",
+        "no": "Drug efficacy in patients with no test of the microorganism's sensitivity."
+      },
+      "antibacterials": {
+        "question": "Is this abstract about anti-bacterial agents? MeSH scope note: Substances that inhibit the growth or reproduction of BACTERIA.",
+        "yes": "Such a substance is a subject of the study. Narrower classes count, and so does any specific substance whose pharmacological action is anti-bacterial, even when the abstract never uses the word.",
+        "no": "Bacteria studied with no anti-bacterial substance as a subject."
+      },
+      "combination_chemo": {
+        "question": "Is this abstract about combined antineoplastic chemotherapy protocols? MeSH scope note: The use of two or more chemicals simultaneously or sequentially in the drug therapy of neoplasms. The drugs need not be in the same dosage form.",
+        "yes": "Two or more drugs are used together or in sequence to treat a neoplasm, and that regimen is a subject of the study.",
+        "no": "A single agent, or a combination used for something other than treating a neoplasm."
+      },
+      "antivirals": {
+        "question": "Is this abstract about antiviral agents? MeSH scope note: Agents used in the prophylaxis or therapy of VIRUS DISEASES. Some of the ways they may act include preventing viral replication by inhibiting viral DNA polymerase; binding to specific cell-surface receptors and inhibiting viral penetration or uncoating; inhibiting viral protein synthesis; or blocking late stages of virus assembly.",
+        "yes": "Such an agent is a subject of the study. Narrower classes count, such as anti-retroviral agents and viral protease inhibitors, and so does any specific substance whose pharmacological action is antiviral, even when the abstract never uses the word: interferons count, including interferon-gamma studied as a cytokine.",
+        "no": "Viruses or viral disease studied with no antiviral substance as a subject."
+      },
+      "hypoglycemics": {
+        "question": "Is this abstract about hypoglycemic agents? MeSH scope note: Substances which lower blood glucose levels.",
+        "yes": "Such a substance is a subject of the study. Narrower classes count, such as DPP-4 inhibitors, GLP-1 receptor agonists and SGLT2 inhibitors, and so does any specific substance whose pharmacological action is hypoglycemic, even when the abstract never uses the word: insulin counts, including insulin studied as a hormone.",
+        "no": "Blood glucose or diabetes studied with no glucose-lowering substance as a subject."
+      },
+      "kinase_inhibitors": {
+        "question": "Is this abstract about protein kinase inhibitors? MeSH scope note: Agents that inhibit PROTEIN KINASES.",
+        "yes": "Such an agent is a subject of the study. Narrower classes count, such as tyrosine kinase, mTOR and Janus kinase inhibitors, and so does any specific drug whose pharmacological action is kinase inhibition, named or not, and the endogenous cyclin-dependent kinase inhibitor proteins such as p21 and p27.",
+        "no": "Kinases or their signalling studied with no inhibitor as a subject."
+      },
+      "adherence": {
+        "question": "Is this abstract about treatment adherence and compliance? MeSH scope note: Extent to which the patient follows prescribed treatment such as keeping APPOINTMENTS AND SCHEDULES and MEDICATION ADHERENCE for desired therapeutic outcome. It implies active responsibility shared by patient and health care providers.",
+        "yes": "Patients following, accepting or judging their care is a subject of the study. Narrower kinds count: medication adherence, patient compliance, acceptance of health care, patient satisfaction, participation and preference, dropouts, treatment refusal and interruption.",
+        "no": "Treatment outcomes studied with no attention to whether or how patients take up, follow or rate the treatment."
+      },
+      "health_kap": {
+        "question": "Is this abstract about health knowledge, attitudes and practice? MeSH scope note: Knowledge, attitudes, and associated behaviors which pertain to health-related topics such as PATHOLOGIC PROCESSES or diseases, their prevention, and treatment. This term refers to non-health workers and health workers (HEALTH PERSONNEL).",
+        "yes": "What a group of people, lay or health workers, know, believe or do about a health topic is measured or studied.",
+        "no": "Health outcomes or interventions studied with no measure of people's knowledge, attitudes or practices."
+      },
+      "postop_complications": {
+        "question": "Is this abstract about postoperative complications? MeSH scope note: Pathologic processes that affect patients after a surgical procedure. They may or may not be related to the disease for which the surgery was done, and they may or may not be direct results of the surgery.",
+        "yes": "Complications after surgery are a subject of the study. Narrower kinds count, such as postoperative pain, haemorrhage, nausea and vomiting, surgical wound infection, anastomotic leak, prosthesis failure and reperfusion injury.",
+        "no": "Surgery or its outcomes studied with no complication as a subject."
+      }
+    },
+    "history_in_prompt": true
+  }
+}
