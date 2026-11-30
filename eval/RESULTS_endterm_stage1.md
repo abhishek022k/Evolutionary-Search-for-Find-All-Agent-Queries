@@ -12,8 +12,9 @@ them to find out what they said.
 >    sign-flip p = 0.002, the smallest 10 questions allow (last section).
 > 2. **A single rewriter beats evolution at equal LLM calls.** The 3-per-call rewriter
 >    is +2.1 [+0.3, +3.9] on the original 4 and **+2.1 [+0.8, +3.5] over all 10
->    questions** (23/30 pairs, 9 of 10 questions, sign-flip p = 0.004). Removing
->    survivors ties evolution; judging fresh queries deeper loses.
+>    questions** (23/30 pairs, 9 of 10 questions, sign-flip p = 0.004). The edge is
+>    at the end only: level through 2,000 judgments (+0.2 to +0.7, every interval
+>    covers zero). Removing survivors ties evolution; judging fresh queries deeper loses.
 > 3. **History in the breeder prompt does not close the gap.** On the original 4 it
 >    seemed to tie the rewriter (−0.2 [−1.6, +1.5]); over all 10 it is behind it,
 >    −1.4 [−2.9, −0.1] (p = 0.045), and adds only +0.7 [−0.6, +1.9] to the default loop
@@ -1042,3 +1043,71 @@ in pool, 58% new; `health_kap` 81%, 68%).
    (`lb_haiku_ctl`, `pubmed_hist_haiku`), against 64.7% on TRQA
    (`eval/RESULTS_trqa_fitness_ablation.md`). So evolution loses to the rewriter here
    with its selection working, not stuck on ties.
+
+## Archive fusion on PubMed — offline replay (free)
+
+Run 2026-11-30. The PubMed counterpart of TRQA's archive fusion
+(`eval/RESULTS_trqa_archive_fusion.md`: the shippable arm +2.5 to +4.3 from k=400).
+`eval/replay_archive_pubmed.py` re-searches every distinct gen0 and bred query of the
+30 `lb_haiku_ctl` runs (10 questions × 3 seeds) and judges four fused orders against
+the labels; paired against each run's real curve. Arms as on TRQA: `gen0` (must
+reproduce static RRF; it does, the mirror of +10.9), `archive` (fuse every query the
+run wrote), `archive_w` (weighted by end-of-run realized precision; optimistic),
+`progressive` (at generation g, fuse the queries born so far and judge as many as the
+run spent on search that generation; the only one a live run could do). Pure search:
+the ~17% of judgments the run spent on amplify go to search instead.
+
+| arm − evolution | 250 | 500 | 1,000 | 2,000 | 4,000 |
+|---|---:|---:|---:|---:|---:|
+| **progressive** | **+2.1** [+1.4, +2.9] | +2.0 [+0.5, +3.3] | +1.6 [+0.2, +3.1] | +0.4 [−1.5, +2.3] | **−1.5** [−3.1, +0.2] |
+| archive (hindsight) | +3.3 | +4.4 | +3.9 | +1.7 | −1.5 |
+| archive_w (hindsight weights) | +5.5 | +7.4 | +7.0 | +4.3 | +0.5 [−1.0, +2.1] |
+
+Pairs ahead for `progressive`: 28/30 at 250, 10/30 at 4,000. p (10 q): 0.004 at 250,
+0.033 at 500, 0.11 at 4,000.
+
+1. **The replay predicts the live result.** `progressive` is +2.1 at 250 and −1.5 at
+   4,000; live fusion of the current population on Haiku was +2.0 and −1.6 (section
+   above). Keeping every query's vote does not change the shape on PubMed.
+2. **Opposite to TRQA at the budget that matters.** There the archive's gain held or
+   grew with budget; here it shrinks and reverses. Same density split as the
+   explore/re-rank result: a consensus judges where queries agree, and on PubMed the
+   late finds are where only one new query reached (79% of extra finds were outside
+   gen0's reach).
+3. **Even hindsight does not help at 4,000.** `archive_w`, which knows each query's
+   end-of-run precision, is +0.5 [−1.0, +2.1]. Its +7 at 500-1,000 is not available to
+   a real run: the queries it fuses had not been written yet.
+4. For the report: consensus allocation is a low-budget tool on PubMed (+2 points
+   through 500-1,000) and a TRQA-wide one. If the low-budget regime is reported, use
+   fusion until ~1,000 judgments and each query's own ranking after; untested live.
+
+## The rewriter's curve on all 10 questions (rw3 re-run with logs)
+
+Run 2026-11-30, approved by Sid. Lane A's rw3 runs on the original 4 kept only
+summary.json, so the 10-question comparison existed at 4,000 alone. Re-ran them with
+full logs: same `rewriter.py`, same settings, calls capped at the matching
+`lb_haiku_ctl` run as for the 6 added questions. Run ids `lb_rw3_<q>_s<seed>`; arm
+`rw3_logged` in `paired_ci.py` (these on the original 4, `pubmed_rw150x3c_*` on the
+6 added). 12 runs, **$0.359**, 0 fallbacks.
+
+**Replicates Lane A:** `rw3_logged − rw3` at 4,000 is −0.1 [−0.7, +0.4] on the
+original 4 (−1.1 / −1.0 / −0.1 / +0.7).
+
+| budget | rewriter − evolution | 95% CI | p (10 q) | pairs ahead | rewriter − RRF |
+|---:|---:|---|---:|---:|---:|
+| 250 | +0.2 | [−0.4, +0.8] | 0.445 | 15/30 | −0.7 |
+| 500 | +0.2 | [−0.7, +1.0] | 0.422 | 16/30 | +1.4 |
+| 1,000 | +0.7 | [−0.3, +1.7] | 0.043 | 16/30 | +5.3 |
+| 2,000 | +0.7 | [−0.4, +1.8] | 0.156 | 17/30 | +9.0 |
+| 4,000 | **+2.0** | [+0.7, +3.3] | **0.004** | 22/30 | +12.8 |
+
+1. **The rewriter and evolution are level until the last quarter of the budget.**
+   Through 2,000 judgments the difference is under a point and every interval covers
+   zero (the 1,000 sign-flip p of 0.043 sits beside an interval that does not exclude
+   zero; read it as a lean, not a result). The 2-point edge opens between 2,000 and
+   4,000, as both runs slow down.
+2. **So the report's method claim is a budget claim:** at equal calls, a population
+   with novelty selection buys nothing over one rewriter at any budget, and costs about
+   2 points at 4,000. Neither is behind RRF after 500.
+3. Both arms fall behind static RRF at 250 (−0.7, −0.9), where only generation 0 has
+   run; the archive replay above shows fused allocation is the fix for that regime.

@@ -56,6 +56,9 @@ ARMS = {
     "haiku_ctl": "lb_haiku_ctl_{q}_s{s}",            # default loop, Haiku, with curves
     "haiku_fuse": "lb_haiku_fuse_all_{q}_s{s}",      # --fuse-population all, Haiku
     "stub_new": "lb_stub_new_{q}_s{s}",              # stub smoke runs, the 6 added questions
+    # rw3 with full judgment logs on all 10 (Lane A's original-4 runs kept summary.json only)
+    "rw3_logged": {q: ("lb_rw3_{q}_s{s}" if q in QUESTIONS[:4] else "pubmed_rw150x3c_haiku_{q}_s{s}")
+                   for q in QUESTIONS},
 }
 COMPARISONS = (("evo", "rrf"), ("sonnet", "rrf"), ("rw3", "evo"), ("rw1", "evo"),
                ("hist", "evo"), ("hist", "rw3"), ("no_survivors", "evo"), ("d50", "evo"),
@@ -68,8 +71,10 @@ COMPARISONS = (("evo", "rrf"), ("sonnet", "rrf"), ("rw3", "evo"), ("rw1", "evo")
 def runs_of(arm, q):
     """{seed or None: run id} for one arm and question ({} if the arm has none)."""
     spec = ARMS[arm]
-    if isinstance(spec, dict):
-        return {None: spec[q]} if q in spec else {}
+    if isinstance(spec, dict):            # per-question run id or template
+        if q not in spec:
+            return {}
+        spec = spec[q]
     if "{s}" not in spec:
         return {None: spec.format(q=q)}
     return {s: spec.format(q=q, s=s) for s in SEEDS}
