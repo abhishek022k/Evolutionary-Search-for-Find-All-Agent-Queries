@@ -174,25 +174,6 @@ def build_breed_prompt(context, n, words):
     extra = []
     if context.get("explain_mechanism"):
         extra.append(mechanism_note(words, context.get("fused", True)))
-    if context.get("history"):
-        # full_history: every query so far with its yield, oldest first.
-        #
-        # The shared prompt shows only the CURRENT generation's elites and dropped
-        # queries, so by generation 5 the model cannot see what was tried in
-        # generations 0-3 or how it went, and can re-propose a near-variant of
-        # something that died three generations ago. That is a candidate cause of
-        # the measured yield collapse: finds per 100 judged go 3.88, 3.44, 1.65,
-        # 1.18, 0.46, 0.45, 0.22, then 0.00 from generation 7.
-        #
-        # Arnav's PubMed rewriter passes exactly this and outperforms evolution at
-        # equal LLM calls (eval/RESULTS_endterm_laneA_pubmed.md).
-        lines = [f"  {h['generation']:>4}  [{h['branch']}] {h['query']!r}  ->  "
-                 f"{h['new_found']} new in {h['judgments_spent']} judgments"
-                 for h in context["history"]]
-        extra.append("EVERY QUERY SO FAR, oldest first (generation 0 is the opening "
-                     "population). A query that kept its slot appears once per\n"
-                     "generation it ran, so its line shows whether it is still paying "
-                     "or has dried up:\n" + "\n".join(lines) + "\n")
     if context.get("branch_yield"):
         lines = []
         for branch, (found, spent) in sorted(context["branch_yield"].items()):
@@ -264,8 +245,12 @@ class TrqaEvolutionRun(EvolutionRun):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._branch_stats = {}
-        self._history = []
         self._budget = self.judge.budget if hasattr(self.judge, "budget") else None
+        # fuse_population="archive": every query ever alive keeps its vote. A query's
+        # ranking never changes (the index is static), so it is searched once at birth
+        # and cached here -- which makes the archive CHEAPER than re-searching the live
+        # population every generation, not more expensive.
+        self._archive = {}
 
     # -- fused judgment allocation (config: fuse_population) ----------------
 
@@ -292,7 +277,23 @@ class TrqaEvolutionRun(EvolutionRun):
         working unchanged; a query earns credit for reaching something first, which
         is what they were measuring anyway.
 
-        `fuse_population`: false (default) | "gen0" | "all".
+        `fuse_population`: false (default) | "gen0" | "all" | "archive".
+
+        "archive" fuses every query the campaign has EVER written, not just the
+        twelve currently alive. A campaign writes a median of 74 and fuses 12;
+        `select_elites` drops the rest and their votes leave the consensus for good.
+        It drops them on `novelty` fitness -- new entities found per judgment --
+        which collapses 6.89% to 0.59% by generation 5. That collapse is judgment
+        ORDER, not query quality: counting rediscovered entities, true precision is
+        flat at 12-17% and generation 1+ beats generation 0. Replayed offline over
+        50 campaigns this is worth +2.47 to +4.31 over the live population
+        (eval/RESULTS_trqa_archive_fusion.md); this is the online form of it.
+
+        Voting is decoupled from survival. `select_elites` is untouched and still
+        chooses which queries BREED; the archive only decides where judgments go.
+        Archived queries are not in `population`, so they can never be selected as
+        elites, but they do get a `results` entry so that credit for an entity only
+        they reached has somewhere to land.
         """
         mode = self.cfg.get("fuse_population")
         if not mode or (mode == "gen0" and generation != 0):
@@ -302,18 +303,32 @@ class TrqaEvolutionRun(EvolutionRun):
         owner, best_rank = {}, {}
         score = collections.defaultdict(float)
         votes = collections.Counter()
+
+        def blank(query):
+            return {"query_id": query.query_id, "branch": query.branch,
+                    "query": query.text, "generation": generation,
+                    "origin": query.origin, "parents": query.parents,
+                    "judgments_spent": 0, "new_found": 0, "found_ids": [],
+                    "hits": 0, "filings_reached": 0, "examined": 0,
+                    "rediscovered": 0}
+
+        def contribute(query_id, ranks):
+            for filing_id, rank in ranks.items():
+                score[filing_id] += 1.0 / (RRF_K + rank)
+                votes[filing_id] += 1
+                if rank < best_rank.get(filing_id, float("inf")):
+                    best_rank[filing_id] = rank
+                    owner[filing_id] = query_id
+
         for query in population:
-            result = {"query_id": query.query_id, "branch": query.branch,
-                      "query": query.text, "generation": generation,
-                      "origin": query.origin, "parents": query.parents,
-                      "judgments_spent": 0, "new_found": 0, "found_ids": [],
-                      "hits": 0, "filings_reached": 0, "examined": 0,
-                      "rediscovered": 0}
+            result = blank(query)
             results[query.query_id] = result
             hits = self.engine.search(query.branch, query.text, self.cfg["search_k"])
             result["hits"] = len(hits)
             ranks = first_rank_per_filing(hits)
             result["filings_reached"] = len(ranks)
+            if mode == "archive":
+                self._archive[query.query_id] = (query, ranks, len(hits))
             if not hits:
                 continue
             self._observe(hits, query.query_id, generation)
@@ -321,12 +336,22 @@ class TrqaEvolutionRun(EvolutionRun):
             result["examined"] = len(top_all)
             result["rediscovered"] = sum(
                 1 for f in top_all if self.ledger.state(f) == FOUND)
-            for filing_id, rank in ranks.items():
-                score[filing_id] += 1.0 / (RRF_K + rank)
-                votes[filing_id] += 1
-                if rank < best_rank.get(filing_id, float("inf")):
-                    best_rank[filing_id] = rank
-                    owner[filing_id] = query.query_id
+            contribute(query.query_id, ranks)
+
+        if mode == "archive":
+            live = {q.query_id for q in population}
+            for qid, (query, ranks, n_hits) in self._archive.items():
+                if qid in live or not ranks:
+                    continue                 # cached: no re-search, no re-observe
+                result = blank(query)
+                results[qid] = result
+                result["hits"] = n_hits
+                result["filings_reached"] = len(ranks)
+                top_all = list(ranks)[:depth]
+                result["examined"] = len(top_all)
+                result["rediscovered"] = sum(
+                    1 for f in top_all if self.ledger.state(f) == FOUND)
+                contribute(qid, ranks)
 
         allowance = self._allowance(generation, len(population))
         fused = sorted(score, key=lambda f: -score[f])
@@ -423,16 +448,6 @@ class TrqaEvolutionRun(EvolutionRun):
         if self.cfg.get("explain_mechanism"):
             context["explain_mechanism"] = True
             context["fused"] = bool(self.cfg.get("fuse_population"))
-        if self.cfg.get("full_history"):
-            for q in list(elites) + list(dropped):
-                r = results.get(q.query_id)
-                if not r:
-                    continue
-                self._history.append({"generation": r["generation"], "branch": q.branch,
-                                      "query": q.text, "new_found": r["new_found"],
-                                      "judgments_spent": r["judgments_spent"]})
-            self._history.sort(key=lambda h: h["generation"])
-            context["history"] = list(self._history)
         if not self.cfg.get("prompt_progress"):
             return context
         for q in list(elites) + list(dropped):

@@ -2,6 +2,20 @@
 
 Course project for CS839, Next Generation Data Systems.
 
+## Where things are
+
+| | |
+|---|---|
+| Standing spec | `endterm_plan.md` |
+| Lane C (TRQA) — current state and the index to every experiment | **`LANE_C.md` section 0** |
+| PubMed (Lanes A and B) — summary box, then every experiment and its confidence interval | **`eval/RESULTS_endterm_stage1.md`** |
+| All results documents | `eval/RESULTS*.md` (aggregates only, each states its cost) |
+
+**TRQA data never enters this repo.** Its authors ask that no examples appear
+online, a canary is embedded in the data, and this repository is public: query
+text, document ids and qrels stay on local disk under `collections/trqa/`, whose
+`.gitignore` denies everything by default.
+
 **The question.** For "find all X" questions, where recall is what matters, does a
 population of search queries, bred by an LLM and selected for *new* relevant documents
 per judgment, find more of them than static retrieval or a single rewriting agent, at
@@ -9,8 +23,7 @@ the same judgment budget?
 
 **Where it stands** (details in [`eval/RESULTS_endterm_stage1.md`](eval/RESULTS_endterm_stage1.md)):
 on PubMed, iterating beats static RRF fusion by 11 recall points at 4,000 judgments
-(+10.9 [+7.4, +14.6], 10 questions, all 30 question-seed pairs, p = 0.002). On the
-At equal LLM calls a single LLM rewriter beats evolution by 2.1 points
+(+10.9 [+7.4, +14.6], 10 questions, all 30 question-seed pairs, p = 0.002). At equal LLM calls a single LLM rewriter beats evolution by 2.1 points
 ([+0.8, +3.5], 10 questions, p = 0.004); showing the breeder its query history does not
 close that gap.
 
@@ -30,7 +43,7 @@ close that gap.
 | collection | documents | questions | labels |
 |---|---:|---|---|
 | SEC 10-K filings | 3,000 | 1 | Haiku-labelled (midterm) |
-| PubMed abstracts | 72,297 | 10 (4 with paid runs so far) | MeSH, exploded (gold, free) |
+| PubMed abstracts | 72,297 | 10 | MeSH, exploded (gold, free) |
 | TRQA ecommerce | 3.28M passages | 900 | KB-derived; never committed, see `collections/trqa/README.md` |
 
 ## Setup
