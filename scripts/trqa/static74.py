@@ -54,6 +54,7 @@ from ledger import first_rank_per_filing                          # noqa: E402
 from judge import CostTracker                                     # noqa: E402
 from trqa_loop import make_trqa_breeder                           # noqa: E402
 from report_campaign import campaign_curve, sign_p                # noqa: E402
+from run_evolution import load_env                                # noqa: E402
 
 RRF_K = 60
 BUDGETS = (100, 200, 400, 600, 800, 1000)
@@ -93,6 +94,10 @@ def main():
     p.add_argument("--against", default="main_campaign")
     p.add_argument("--out", help="Per-query recalls + queries (keep LOCAL).")
     args = p.parse_args()
+
+    load_env(os.path.join(ROOT, ".env"))
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        raise SystemExit("ANTHROPIC_API_KEY is not set and .env did not supply it.")
 
     cfg = json.load(open(args.config))
     if os.environ.get("TRQA_DIR"):

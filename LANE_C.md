@@ -34,6 +34,15 @@ Both sides are scored on **entities examined** with identical passage-to-entity
 aggregation. Two earlier errors that flattered us (passage-vs-entity budgeting,
 unaggregated baselines) are fixed; see `eval/RESULTS_trqa_main_campaign.md`.
 
+### The control that protects the headline
+
+`RESULTS_trqa_static74.md`: 74 queries written BLIND (no judge feedback, same model,
+same prompts, same count) fuse to **42.24 / 74.86 / 90.38** against archive fusion's
+**56.32 / 82.43 / 91.99** at k=100/400/1000 on 10 campaigns — **+14.07 at k=100 on a
+9-0 split, p=0.0039**. The evolutionary search writes genuinely better queries, not
+merely more of them. Blind-74 does beat the *live loop* at k=100 (42.24 vs 37.90),
+which is the allocation defect archive fusion fixes, found a third time.
+
 ### The largest single improvement: archive fusion
 
 The loop writes a median of **74 queries and lets 12 vote**. Fusing every query
@@ -74,6 +83,8 @@ Newest first. All are aggregates only; all state their cost.
 
 | document | settles |
 | --- | --- |
+| `RESULTS_trqa_static74.md` | **The control archive fusion owed.** 74 queries written BLIND vs the loop's own, matched count, same scoring: evolved queries win **+14.07 @100 (9-0, p=0.0039)** and +13.48 @200. "More queries, not better ones" is dead. But blind-74 beats the *live loop* at k=100 (42.24 vs 37.90) — the queries are good, the early allocation wasted them. $0.6974. |
+| `RESULTS_trqa_adaptive_live.md` | `k=3 +backload` live: **a null** (-0.21 @100 against a predicted +6.15). No starvation either — min 2 positives to gen 1, bred-query precision rose 24.8% -> 43.3%. The replay was wrong about the risk and the reward; it models no amplify step. $0.9355. |
 | `RESULTS_trqa_adaptive_recall.md` | What the freed budget buys. Hard back-loading's +9.54 was **half a late-generation effect**, not a gen-0 one; separating them gives `k=3 +backload` **+6.15 @100, +2.13 @400 at the current schedule's exact risk profile**. Worth +0.22 at k=1000, i.e. nothing at the headline budget. Free. |
 | `RESULTS_trqa_adaptive_gen0.md` | Is the adaptive rule a tuned constant in disguise? No cliff in k, the tuning set picks the same k as the evaluation set, and it transfers across an **860x density difference** (SEC) without adjustment — k=3 costs 10 judgments there and 30 here. Free. |
 | `RESULTS_trqa_starvation.md` | Can generation 0 be made cheap? The regression says starvation is not measurable, but exact truncation of the logged judgment order says a 20-judgment generation 0 leaves **11 of 50 campaigns with zero positives** to breed from. Kills the fixed back-loaded schedule; proposes an adaptive one. Free. |
