@@ -175,7 +175,9 @@ def main():
         "labels_sha256": file_hash(labels_path),
         "filings_path": cfg["filings_path"], "filings_sha256": file_hash(cfg["filings_path"]),
         "gen0_path": args.gen0, "gen0_sha256": file_hash(args.gen0),
-        "population_size": len(gen0), "pilot": args.pilot, "index_dir": index_dir,
+        # what the loop runs after gen0 (evolve.run), not the size of gen0
+        "population_size": cfg.get("population_size") or len(gen0),
+        "pilot": args.pilot, "index_dir": index_dir,
         "breeder": breeder.name, "stub_breeder": args.stub,
         "filings_in_scope": len(filing_ids),
         "relevant_in_scope": sum(bool(labels.get(f)) for f in filing_ids),
@@ -185,7 +187,7 @@ def main():
         json.dump(meta, f, indent=2)
 
     print(f"{run_id}: {len(filing_ids)} filings, {meta['relevant_in_scope']} relevant, "
-          f"budget {budget}, population {len(gen0)}, breeder {breeder.name}")
+          f"budget {budget}, population {meta['population_size']}, breeder {breeder.name}")
 
     run = EvolutionRun(engine, labels, filing_ids, cfg, breeder, log_dir, budget,
                        question_text(question, cfg), seed=seed, metadata=metadata)
