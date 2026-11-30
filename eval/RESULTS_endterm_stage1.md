@@ -781,3 +781,37 @@ combination +1.0.
 against `pubmed_evo_haiku` (12-24 runs, $0.30-0.60, needs approval). Expect a small
 early gain at most: PubMed's dense answer sets reward fresh queries over consensus,
 which is why Arnav's breadth result did not transfer to TRQA either.
+
+### Haiku check, with the credit fix — fusion buys the opening and pays for it later
+
+Run 2026-11-29, approved by Sid. First the credit fix: under fusion a query credited no
+judgments but with unjudged results left keeps its branch slot (`unjudged_left`; the
+default loop is unaffected). Then Haiku 5.5, seeds 1-3, 4 questions, budget 4,000:
+`--fuse-population all` against a fresh default-loop control with full curves (Lane A's
+`pubmed_evo_haiku` runs have per-seed recall only at 4,000). Run ids
+`lb_haiku_{fuse_all,ctl}_<q>_s<seed>`. 24 runs, **$0.510**, 0 breeder fallbacks.
+The control replicates Lane A's evolution: −0.2 [−1.6, +1.3] at 4,000.
+
+| A minus B | 250 | 500 | 1,000 | 2,000 | 4,000 |
+|---|---:|---:|---:|---:|---:|
+| fused − control | **+2.0** [+1.0, +3.1] | +0.2 [−1.1, +1.6] | −0.5 [−2.7, +1.6] | −1.0 [−3.7, +1.1] | **−1.6** [−3.5, −0.0] |
+| control − RRF | −1.2 [−2.0, −0.4] | +0.5 | +4.4 | +9.0 | +11.0 [+7.8, +13.9] |
+| fused − RRF | +0.8 [+0.0, +1.6] | +0.8 | +3.8 | +8.0 | +9.4 [+6.5, +12.9] |
+
+1. **Fusion closes the opening gap, as on TRQA.** At 250 the default loop is 1.2 points
+   *behind* static RRF (2 of 12 pairs ahead); fused, it is 0.8 ahead. +2.0 over the
+   control, 11 of 12 pairs.
+2. **It costs 1.6 points by 4,000**, worst on `antibacterials` (−3.9), the question with
+   the most to find. Judging the consensus spends judgments where queries agree, and on
+   PubMed's dense answer sets the next find is more often where they disagree. It is the
+   same density argument that made Arnav's breadth result fail to transfer to TRQA, run
+   the other way.
+3. **Do not adopt it on PubMed.** If the low-budget regime matters for the report, the
+   untested option is fusing only the opening (say the first 250-500 judgments) and then
+   letting each query judge its own ranking, which is TRQA's front-loaded schedule (J1)
+   in spirit. Note that `--fuse-population gen0` covers only the first ~150 judgments
+   and gained +0.6 at 250 on the stub (its generation 0 does not depend on the breeder).
+
+Reproduce: `run_evolution.py --config collections/pubmed/config.json --question <q>
+--gen0 collections/pubmed/gen0_<q>.json --seed <s> [--fuse-population all]`, then
+`eval/paired_ci.py haiku_fuse haiku_ctl`.

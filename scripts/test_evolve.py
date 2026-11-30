@@ -489,6 +489,20 @@ def main():
                 ids == {F[1], F[2], F[4]}, str(sorted(ids)))
     ok &= check("fused: each judgment is credited to the query that ranked it best",
                 spent == {"a": 2, "b": 1, "c": 0}, str(spent))
+    # credited nothing but still has unjudged results: a voter, not an exhausted query
+    tmp11 = fresh_dir()
+    _e, labels, cfg, _ = make_setup(depth=1)
+    cfg["fuse_population"] = "all"
+    run = EvolutionRun(Scripted(), labels, F, cfg, StubBreeder(seed=1), tmp11, 100,
+                       "test question", seed=7, verbose=False)
+    voters = [Query("a", "bm25", "a", 0, "gen0"), Query("c", "exact", "c", 0, "gen0")]
+    res = run.run_population(voters, 0, {})
+    elites, _dropped = run.select_elites(voters, res)
+    ok &= check("fused: a query credited 0 with unjudged results left keeps its branch slot",
+                res["c"]["judgments_spent"] == 0 and {q.query_id for q in elites} == {"a", "c"},
+                f"c spent {res['c']['judgments_spent']}, elites {[q.query_id for q in elites]}")
+    run.finish()
+    shutil.rmtree(tmp11, ignore_errors=True)
     ok &= check("fuse_population=gen0 fuses generation 0 only",
                 judged["gen0", 0][0] == ids and judged["gen0", 1][0] == {F[2], F[4], F[6]},
                 str(sorted(judged["gen0", 1][0])))

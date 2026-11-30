@@ -50,12 +50,15 @@ ARMS = {
     "meta_all4": "lb_meta_all4_{q}_s{s}",            # ... all four questions' keys hidden
     "fuse_all": "lb_fuse_all_{q}_s{s}",              # --fuse-population all (stub)
     "fuse_gen0": "lb_fuse_gen0_{q}_s{s}",            # --fuse-population gen0 (stub)
+    "haiku_ctl": "lb_haiku_ctl_{q}_s{s}",            # default loop, Haiku, with curves
+    "haiku_fuse": "lb_haiku_fuse_all_{q}_s{s}",      # --fuse-population all, Haiku
 }
 COMPARISONS = (("evo", "rrf"), ("sonnet", "rrf"), ("rw3", "evo"), ("rw1", "evo"),
                ("hist", "evo"), ("hist", "rw3"), ("no_survivors", "evo"), ("d50", "evo"),
                ("sonnet_hist", "sonnet"), ("meta_own", "meta_off"), ("meta_all4", "meta_off"),
                ("meta_all4", "meta_own"), ("fuse_all", "meta_off"), ("fuse_gen0", "meta_off"),
-               ("fuse_all", "fuse_gen0"))
+               ("fuse_all", "fuse_gen0"), ("haiku_fuse", "haiku_ctl"), ("haiku_ctl", "evo"),
+               ("haiku_fuse", "rrf"), ("haiku_ctl", "rrf"))
 
 
 def runs_of(arm, q):

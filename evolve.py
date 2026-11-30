@@ -257,9 +257,10 @@ class EvolutionRun:
         novelty fitness and per-branch elites work unchanged.
         """
         depth = self.cfg["judge_depth"]
-        score, owner, best = Counter(), {}, {}
+        score, owner, best, all_hits = Counter(), {}, {}, {}
         for query in population:
             hits, _result = self._search(query, generation, results, depth)
+            all_hits[query.query_id] = hits
             for filing_id, rank in first_rank_per_filing(hits).items():
                 score[filing_id] += 1.0 / (RRF_K + rank)
                 if rank < best.get(filing_id, math.inf):
@@ -269,6 +270,10 @@ class EvolutionRun:
         for filing_id in fused[:depth * len(population)]:
             self._judge_all([filing_id], owner[filing_id], generation, "search",
                             results[owner[filing_id]])
+        # A query can be credited nothing while still voting with unjudged results;
+        # select_elites must not cull it as exhausted (84 of 144 slots, stub check).
+        for query_id, hits in all_hits.items():
+            results[query_id]["unjudged_left"] = bool(self.ledger.top_unjudged(hits, 1))
         return results
 
     def _allocate(self, live, allowance, batch, generation):
@@ -519,7 +524,8 @@ class EvolutionRun:
             # tiebreak and hold the slot forever. Drop it and let the breeder have the
             # slot instead: run() sizes the next batch from how many elites survive.
             live = [q for q in by_branch[branch]
-                    if results[q.query_id]["judgments_spent"] > 0]
+                    if results[q.query_id]["judgments_spent"] > 0
+                    or results[q.query_id].get("unjudged_left")]
             ranked = sorted(
                 live,
                 key=lambda q: (-self.fitness(results[q.query_id]),
