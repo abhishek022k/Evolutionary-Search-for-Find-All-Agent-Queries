@@ -10,8 +10,9 @@ the same judgment budget?
 **Where it stands** (details in [`eval/RESULTS_endterm_stage1.md`](eval/RESULTS_endterm_stage1.md)):
 on PubMed, iterating beats static RRF fusion by 11 recall points at 4,000 judgments
 (+10.9 [+7.4, +14.6], 10 questions, all 30 question-seed pairs, p = 0.002). On the
-original 4 questions, evolution's selection adds nothing over an LLM rewriter at equal
-calls; showing the breeder its query history is not shown to help (+0.7, 10 questions).
+At equal LLM calls a single LLM rewriter beats evolution by 2.1 points
+([+0.8, +3.5], 10 questions, p = 0.004); showing the breeder its query history does not
+close that gap.
 
 ## Layout
 

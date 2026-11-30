@@ -10,13 +10,14 @@ them to find out what they said.
 >    [+7.0, +15.2], ahead on all 12 question-seed pairs; Sonnet +13.7 [+10.4, +16.9].
 >    **Over all 10 questions** (Haiku, 3 seeds): +10.9 [+7.4, +14.6], 30/30 pairs ahead,
 >    sign-flip p = 0.002, the smallest 10 questions allow (last section).
-> 2. **Population and novelty selection do not beat a rewriter.** The 3-per-call
->    rewriter is +2.1 [+0.3, +3.9] over evolution at equal LLM calls. Removing survivors
->    ties evolution; judging fresh queries deeper loses.
-> 3. **History in the breeder prompt is not shown to help.** On the original 4 it ties
->    the rewriter (−0.2 [−1.6, +1.5]), on Haiku; on Sonnet it does nothing. Over all 10
->    questions it adds +0.7 [−0.6, +1.9] to the default loop at 4,000 (p = 0.27): +2.2 on
->    the original 4, −0.3 on the 6 added. The rewriter arms exist on the original 4 only.
+> 2. **A single rewriter beats evolution at equal LLM calls.** The 3-per-call rewriter
+>    is +2.1 [+0.3, +3.9] on the original 4 and **+2.1 [+0.8, +3.5] over all 10
+>    questions** (23/30 pairs, 9 of 10 questions, sign-flip p = 0.004). Removing
+>    survivors ties evolution; judging fresh queries deeper loses.
+> 3. **History in the breeder prompt does not close the gap.** On the original 4 it
+>    seemed to tie the rewriter (−0.2 [−1.6, +1.5]); over all 10 it is behind it,
+>    −1.4 [−2.9, −0.1] (p = 0.045), and adds only +0.7 [−0.6, +1.9] to the default loop
+>    (p = 0.27). On Sonnet it does nothing.
 >
 > So the +13.7 headline measures *iterating vs. not*, the plan's "of course iterating
 > beats not iterating". It is not evidence for evolution over an adaptive baseline;
@@ -976,3 +977,36 @@ Per question at 4,000: original 4 +1.5 / +4.5 / +1.7 / +0.9, added 6 +0.2 / −0
 4. Open: the method comparison (evolution vs. the rewriter at equal calls) is still on
    the original 4 only. Running Lane A's rewriter arms on the 6 added questions is what
    would make that claim testable at p < 0.05.
+
+## Paid runs on the 6 added questions — the rewriter (rw3)
+
+Run 2026-11-30, approved by Sid. Lane A's `rewriter.py`, copied unchanged from
+`origin/person-a-rewriter-baselines` (5f63f7a), with Lane A's rw3 settings: Haiku 5.5,
+`--round-depth 150 --queries-per-call 3`, writer calls capped at the matching evolution
+run's count (here `lb_haiku_ctl_<q>_s<seed>`, which replicates Lane A's evolution:
+−0.2 [−1.6, +1.3]). Run ids `pubmed_rw150x3c_haiku_<q>_s<seed>`. 18 runs, **$0.595**,
+0 fallbacks. Before spending, a stub rewriter run on this branch and on Lane A's gave
+identical judgments (1,500 of 1,500), so the `evolve.py` changes here do not touch it.
+
+| A minus B, 4,000 | mean | 95% CI | p (10 q) | pairs ahead |
+|---|---:|---|---:|---:|
+| rw3 − evolution | **+2.1** | [+0.8, +3.5] | **0.004** | 23/30 |
+| rw3 − RRF | +13.0 | [+9.5, +16.4] | 0.002 | 30/30 |
+| history − rw3 | −1.4 | [−2.9, −0.1] | 0.045 | 7/30 |
+
+rw3 − evolution per question: original 4 +3.1 / +4.3 / +0.9 / +1.0; added 6 antivirals
++0.9, hypoglycemics −0.5, kinase inhibitors +2.2, adherence +6.1, health_kap +2.0, postop
++1.1. (The "evolution" here is the control; on the original 4 rw3 was capped at Lane A's
+evolution call counts, which the control matches to within a call or two.)
+
+1. **The method question now has an answer at p < 0.05.** At equal LLM calls one
+   rewriter writing 3 queries per call beats the population with novelty selection by
+   about 2 recall points at 4,000. Same size on the 6 fresh questions (+2.0) as on the
+   original 4 (+2.3). 9 of 10 questions favour it.
+2. **Showing the breeder its history does not recover the gap** (−1.4, p = 0.045).
+   Whatever the rewriter has that evolution lacks, it is not just the history.
+3. **Both iterate past static fusion by a wide margin** (+13.0 and +10.9). For the
+   report: *iterating is what wins; a population is not needed for it, and at equal
+   calls a single rewriter is slightly better.*
+4. The 10-question comparisons are at 4,000 only, because Lane A's rw3 runs on the
+   original 4 kept summary.json alone.
