@@ -50,5 +50,8 @@ breeder's question definitions and corpus wording live in `config.json`.
 descriptors of confirmed finds, picks the five with the highest lift, and ranks
 abstracts carrying them. The question's own key descriptors (`mesh_hidden.json`) are
 removed first, so it cannot find the answer by copying the key. It shares amplify's
-25-judgment cap, so on/off compare at equal budget. Caveat for the report: the indexer
-assigned co-descriptors in the same sitting as the key, which flatters it.
+25-judgment cap, so on/off compare at equal budget. Caveat for the report: hiding the
+key does not hide the answer. Visible tags such as "Drug Resistance, Bacterial" (77%
+relevant to `antibacterials`) are 50-100x the base rate, and one question's key is
+another's co-descriptor. Measured worth: +1.7 points at 4,000, +1.2 with all four keys
+hidden (`eval/RESULTS_endterm_stage1.md`).

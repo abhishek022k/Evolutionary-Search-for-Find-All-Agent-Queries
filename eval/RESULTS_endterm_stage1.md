@@ -133,6 +133,49 @@ amplify is not logged, so metadata's own finds per 100 are not separable yet.
 Reproduce: `python run_evolution.py --config collections/pubmed/config.json --question
 <q> --gen0 collections/pubmed/gen0_<q>.json --stub [--metadata-amplify]`.
 
+### Follow-up: 3 seeds, and how close the visible tags are to the key (2026-11-29, free)
+
+**Hiding the question's own key does not hide the answer.** Precision of the visible
+MeSH tags (at least 30 abstracts) with each question's own key removed:
+
+| question | base rate | most predictive visible tags |
+|---|---:|---|
+| water_pollutants | 0.83% | Estuaries 51% (35), Geologic Sediments 50% (147), Water Purification 47% (191) |
+| susceptibility_testing | 0.82% | Fluconazole 63% (30), beta-Lactamases 57% (115), Cephalosporins 52% (42) |
+| antibacterials | 2.55% | Tuberculosis, Multidrug-Resistant 89% (44), Drug Resistance, Bacterial 77% (211), **Microbial Sensitivity Tests 70% (574)** |
+| combination_chemo | 0.62% | Vincristine 67% (30), Carboplatin 60% (40), Oxaliplatin 57% (37) |
+
+These tags are 50-100x the base rate. Some are another question's key: "Microbial
+Sensitivity Tests" *is* `susceptibility_testing`'s key, and Cephalosporins sits in
+`antibacterials`'.
+
+**Test.** Seeds 1-3 × 4 questions × 3 arms, stub breeder, budget 4,000, run ids
+`lb_meta_{off,own,all4}_<q>_s<seed>`: off; on with the own key hidden (the default);
+on with all four questions' keys hidden (253 descriptors). 36 runs, $0.
+`eval/paired_ci.py`, recall points:
+
+| A minus B | budget | mean | 95% CI | A ahead | water / suscept. / antibact. / combo |
+|---|---:|---:|---|---:|---|
+| own − off | 1,000 | +0.1 | [−0.8, +1.2] | 7/12 | −0.9 / +1.7 / −0.2 / −0.1 |
+| own − off | 2,000 | +0.6 | [−0.5, +1.6] | 10/12 | −0.8 / +1.9 / +0.9 / +0.6 |
+| own − off | 4,000 | +1.7 | [+0.4, +3.3] | 11/12 | +0.6 / +4.2 / +0.7 / +1.2 |
+| all4 − off | 4,000 | +1.2 | [+0.3, +2.4] | 10/12 | +0.6 / +2.9 / +0.3 / +1.0 |
+| all4 − own | 4,000 | −0.4 | [−1.2, −0.0] | 1/12 | +0.0 / −1.2 / −0.4 / −0.1 |
+
+1. **Metadata amplify is worth about 1-2 points at 4,000 and nothing before 2,000.**
+   The one-seed "+0.7 to +5.4" above was the top of that range.
+2. **About a quarter of the gain came from other questions' keys.** Hiding them costs
+   0.4 points, nearly all on `susceptibility_testing` (−1.2), where the hidden tags are
+   antibacterial drug names. On `water_pollutants` and `combination_chemo` the extra
+   hiding changes nothing, because no other key is near them.
+3. **What is left still leans on near-key tags** (the table): MeSH tags are assigned
+   by the same indexer who assigned the key, so treat +1.2 as an upper bound on what
+   metadata from an independent source would give. Report it that way.
+
+Reproduce: write `{q: <union of all values in mesh_hidden.json>}` to a file, point a
+copy of the config's `metadata_hidden_path` at it, and run the `own` command with that
+`--config`.
+
 ---
 
 ## PubMed head-to-head — evolution vs RRF at equal budget

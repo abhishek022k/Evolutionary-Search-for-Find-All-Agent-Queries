@@ -44,10 +44,15 @@ ARMS = {
                "antibacterials": "paid_sonnet_antibacterials",
                "combination_chemo": "paid_sonnet_old_combination_chemo"},
     "sonnet_hist": "paid_sonnet_hist_{q}",
+    # stub breeder, so these isolate metadata amplify (RESULTS_endterm_stage1.md)
+    "meta_off": "lb_meta_off_{q}_s{s}",
+    "meta_own": "lb_meta_own_{q}_s{s}",              # --metadata-amplify, own key hidden
+    "meta_all4": "lb_meta_all4_{q}_s{s}",            # ... all four questions' keys hidden
 }
 COMPARISONS = (("evo", "rrf"), ("sonnet", "rrf"), ("rw3", "evo"), ("rw1", "evo"),
                ("hist", "evo"), ("hist", "rw3"), ("no_survivors", "evo"), ("d50", "evo"),
-               ("sonnet_hist", "sonnet"))
+               ("sonnet_hist", "sonnet"), ("meta_own", "meta_off"), ("meta_all4", "meta_off"),
+               ("meta_all4", "meta_own"))
 
 
 def runs_of(arm, q):
