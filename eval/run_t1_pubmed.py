@@ -20,6 +20,10 @@ PY = ".venv/bin/python"
 CONFIG = "collections/pubmed/config.json"
 QUESTIONS = ["antibacterials", "water_pollutants", "susceptibility_testing",
              "combination_chemo"]
+# Sid's 6 added questions (RESULTS_endterm_stage1.md); their labels need the 10-question
+# key, so pass --labels with a labels file built under it.
+ADDED = ["antivirals", "hypoglycemics", "kinase_inhibitors", "adherence", "health_kap",
+         "postop_complications"]
 SEEDS = [1, 2, 3]
 MODEL = "claude-haiku-5-5"
 ARMS = {
@@ -35,6 +39,10 @@ ARMS = {
     # RAAC-inspired (arXiv 2608.15191): Sid's history prompt plus a sub-topic map and a
     # diagnose-and-pivot prompt when fresh queries' yield halves.
     "covr": ["run_evolution.py", "--history-in-prompt", "--coverage-map", "--rethink-on-stall"],
+    # T2: score by precision over the query's own top k instead of new finds per judgment.
+    "raw": ["run_evolution.py", "--fitness-mode", "raw"],
+    # T2: population vs generations, 12 per generation after gen0 (~half the generations).
+    "p12": ["run_evolution.py", "--population-size", "12"],
 }
 CAPPED = {"rw150c", "rw150x3c"}  # writer calls capped at the matching evolution run's
 DEFAULT_ARMS = ["evo", "rw150", "rw25"]
@@ -62,7 +70,7 @@ def spent():
     return total
 
 
-def one(arm, question, seed, max_dollars):
+def one(arm, question, seed, max_dollars, labels=None):
     rid = run_id(arm, question, seed)
     if os.path.exists(os.path.join("eval", "runs", rid)):
         say(f"skip  {rid} (exists)")
@@ -73,6 +81,8 @@ def one(arm, question, seed, max_dollars):
     cmd = [PY, "-u", *ARMS[arm], "--config", CONFIG, "--question", question,
            "--gen0", f"collections/pubmed/gen0_{question}.json", "--seed", str(seed),
            "--breeder-model", MODEL, "--run-id", rid]
+    if labels:
+        cmd += ["--labels", labels]
     if arm in CAPPED:
         cmd += ["--max-calls", str(evo_calls(question, seed))]
     say(f"start {rid}" + (f" (max {cmd[-1]} calls)" if arm in CAPPED else ""))
@@ -112,8 +122,12 @@ def main():
     p.add_argument("--workers", type=int, default=3)
     p.add_argument("--max-dollars", type=float, default=5.0)
     p.add_argument("--arms", nargs="+", choices=list(ARMS), default=DEFAULT_ARMS)
-    p.add_argument("--questions", nargs="+", choices=QUESTIONS, default=QUESTIONS)
+    p.add_argument("--questions", nargs="+", choices=QUESTIONS + ADDED + ["all"],
+                   default=QUESTIONS)
+    p.add_argument("--labels", help="labels file (needed for the added questions)")
     args = p.parse_args()
+    if "all" in args.questions:
+        args.questions = QUESTIONS + ADDED
 
     # The two rewriters on antibacterials first, next to the evolution run already done.
     jobs = [j for j in (("rw150", "antibacterials", 1), ("rw25", "antibacterials", 1))
@@ -127,7 +141,7 @@ def main():
     say(f"{len(jobs)} runs queued, {args.workers} at a time, stop above "
         f"${args.max_dollars:.2f}; spend so far ${spent():.3f}")
     with ThreadPoolExecutor(args.workers) as pool:
-        list(pool.map(lambda j: one(*j, args.max_dollars), jobs))
+        list(pool.map(lambda j: one(*j, args.max_dollars, args.labels), jobs))
     say(f"ALL DONE. total spend ${spent():.3f}")
 
 

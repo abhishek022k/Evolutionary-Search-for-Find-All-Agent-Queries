@@ -27,7 +27,8 @@ import statistics as st
 import sys
 
 RUNS = "eval/runs"
-LABELS = "collections/pubmed/data/labels_mesh.jsonl"
+# Needs all 10 questions' labels; PUBMED_LABELS points at another file built the same way.
+LABELS = os.environ.get("PUBMED_LABELS", "collections/pubmed/data/labels_mesh.jsonl")
 QUESTIONS = ("water_pollutants", "susceptibility_testing", "antibacterials", "combination_chemo",
              # added 2026-11-29; a comparison uses the questions both arms were run on
              "antivirals", "hypoglycemics", "kinase_inhibitors", "adherence", "health_kap",
@@ -56,13 +57,16 @@ ARMS = {
     "haiku_ctl": "lb_haiku_ctl_{q}_s{s}",            # default loop, Haiku, with curves
     "haiku_fuse": "lb_haiku_fuse_all_{q}_s{s}",      # --fuse-population all, Haiku
     "stub_new": "lb_stub_new_{q}_s{s}",              # stub smoke runs, the 6 added questions
+    "raw": "pubmed_raw_haiku_{q}_s{s}",              # Lane A T2: --fitness-mode raw
+    "p12": "pubmed_p12_haiku_{q}_s{s}",              # Lane A T2: --population-size 12
 }
 COMPARISONS = (("evo", "rrf"), ("sonnet", "rrf"), ("rw3", "evo"), ("rw1", "evo"),
                ("hist", "evo"), ("hist", "rw3"), ("no_survivors", "evo"), ("d50", "evo"),
                ("sonnet_hist", "sonnet"), ("meta_own", "meta_off"), ("meta_all4", "meta_off"),
                ("meta_all4", "meta_own"), ("fuse_all", "meta_off"), ("fuse_gen0", "meta_off"),
                ("fuse_all", "fuse_gen0"), ("haiku_fuse", "haiku_ctl"), ("haiku_ctl", "evo"),
-               ("haiku_fuse", "rrf"), ("haiku_ctl", "rrf"))
+               ("haiku_fuse", "rrf"), ("haiku_ctl", "rrf"), ("raw", "haiku_ctl"),
+               ("p12", "haiku_ctl"))
 
 
 def runs_of(arm, q):

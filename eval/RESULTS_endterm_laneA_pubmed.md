@@ -4,8 +4,9 @@ Run 2026-11-29 by Arnav. Code at `f82e9ae` (the default loop; Sid has since chec
 that the default still reproduces old runs judgment-for-judgment, and the rewriter
 tests pass on `a9d661b`). PubMed, budget 4,000, **Haiku 5.5** as breeder/writer for
 every arm, seeds 1-3, same `gen0_<question>.json` for every arm, same judge, same
-amplify. **Lane A paid total: $7.37** (75 runs; $7.21 for T1/T2, $0.16 for the
-RAAC-inspired arm at the end) — over the ~$5 the plan allotted.
+amplify. **Lane A paid total: $8.76** (135 runs; $7.21 for T1/T2 on 4 questions, $0.16
+for the RAAC-inspired arm, $1.39 for the two T2 ablations on 10 questions) — over the
+~$5 the plan allotted.
 
 > **Update 2026-11-30.** Sid ran evolution, history and this file's 3-per-call rewriter
 > on 6 more PubMed questions (`RESULTS_endterm_stage1.md`, top box and last sections).
@@ -191,6 +192,73 @@ with the most left to find), seeds 1-3, run ids `pubmed_covr_haiku_antibacterial
    worth most where relevant papers are dense, and an even spread over sub-topics sends
    judgments where they are sparse. Not worth tuning or running on the other questions.
 
+## F1 over all 10 questions (free)
+
+`eval/plot_pubmed10.py` draws recall vs judgments from the committed logs, using the
+same run sets as `eval/paired_ci.py`'s headline: RRF = `cmp_rrf_gen0_<q>`, evolution =
+Sid's control `lb_haiku_ctl_<q>_s<seed>`, rewriter = `pubmed_rw150x3c_haiku_<q>_s<seed>`.
+Its end points reproduce the published numbers (+10.9 over RRF, +2.1 rewriter over
+evolution).
+
+![mean recall over 10 questions](results/f1_pubmed10_mean.png)
+![per question](results/f1_pubmed10_panels.png)
+
+The rewriter's lead is a late one: +0.3 [−0.9, +1.5] at 1,000, +1.6 [+0.6, +2.7] at
+2,000, +2.1 [+0.8, +3.5] at 4,000 (`paired_ci.py rw3 haiku_ctl`).
+
+## T2 over 10 questions: novelty fitness off and population 12 — both null (Haiku, paid)
+
+Run 2026-11-30. The two T2 ablations the plan lists that had not been run on PubMed.
+Default loop plus one switch, Haiku 5.5, seeds 1-3, budget 4,000, all 10 questions,
+run ids `pubmed_raw_haiku_<q>_s<seed>` (`--fitness-mode raw`: a query is scored by
+precision over its own top 25, counting papers already found, instead of new finds per
+judgment) and `pubmed_p12_haiku_<q>_s<seed>` (`--population-size 12`: 3 survivors + 9
+new per generation, about half the generations). 60 runs, **$1.39**, 0 fallbacks. The
+added 6 questions need the 10-question key; it was built to a separate file
+(`labels_mesh10.jsonl`, byte-identical to the one Sid's runs record) and passed with
+`--labels`.
+
+| A minus B (recall points) | 500 | 1,000 | 2,000 | 4,000 | 95% CI at 4,000 | p (10 q) | pairs ahead |
+|---|---:|---:|---:|---:|---|---:|---:|
+| novelty off − evolution | +0.0 | +0.2 | +0.0 | **−0.1** | [−0.9, +0.8] | 0.82 | 14/30 |
+| population 12 − evolution | −1.2 | −0.4 | +0.4 | **−0.2** | [−1.5, +1.0] | 0.70 | 14/30 |
+| population 12 − rewriter | | | | −2.3 | [−3.7, −1.0] | 0.016 | 7/30 |
+
+| arm | LLM calls / run | generations | input tokens | output tokens | $ / run | recall at 4,000 |
+|---|---:|---:|---:|---:|---:|---:|
+| evolution (Sid's control) | 28.8 | 29.8 | 168k | 16.7k | 0.025 | 78.1 |
+| novelty fitness off | 28.3 | 29.3 | 164k | 16.5k | 0.025 | 78.0 |
+| population 12 | 16.6 | 17.6 | 104k | 22.4k | 0.022 | 77.9 |
+
+1. **Novelty fitness does nothing measurable on PubMed.** Within 0.2 points at every
+   budget. The plan predicted the population would converge and recall drop; it does
+   not. Abhishek's TRQA ablation is also a null (`ab392e0`), where he traces it to
+   all-zero ties (64.7% of selections). On PubMed ties are only 8-9% (Sid), so here
+   fitness decides most selections, yet changing how it is computed still does not
+   move recall.
+2. **Population 12 ties evolution with 42% fewer LLM calls** (16.6 vs 28.8). It is
+   behind at 500 (−1.2 [−2.0, −0.4], p = 0.014): it breeds about every 230 judgments
+   instead of every 135, so it adapts more slowly at first. By 2,000 it has caught up.
+3. **With the earlier nulls this closes T2 on PubMed.** Every knob of the selection
+   machinery has now been turned without moving recall at 4,000: fitness (this run),
+   per-branch vs global elites (item 7 above), survivors vs none (Sid, +0.1), and
+   population 6 vs 12 (this run). What moves recall is iterating at all (+10.9 over
+   RRF) and what the writer is asked to produce per call (rewriter +2.1).
+
+![T2 ablations, mean recall over 10 questions](results/t2_pubmed10_mean.png)
+
+Reproduce:
+
+```bash
+find eval/runs -name '*.jsonl.xz' -exec xz -dk {} +
+.venv/bin/python -u eval/run_t1_pubmed.py --arms raw p12 --questions all \
+    --labels <a labels file with all 10 questions> --workers 4 --max-dollars <cap>
+PUBMED_LABELS=<same file> .venv/bin/python eval/paired_ci.py raw haiku_ctl
+PUBMED_LABELS=<same file> .venv/bin/python eval/paired_ci.py p12 haiku_ctl
+.venv/bin/python eval/plot_pubmed10.py                                    # F1, 10 questions
+.venv/bin/python eval/plot_pubmed10.py --extra raw p12 --out-prefix eval/results/t2_pubmed10
+```
+
 ## Open — suggested next
 
 - **Every arm stagnates the same way:** search yield falls from ~0.33 per judgment
@@ -204,6 +272,4 @@ with the most left to find), seeds 1-3, run ids `pubmed_covr_haiku_antibacterial
   evolution variants, not the rewriter; on TRQA breeding re-ranks rather than explores
   (`a4b5415`), where on PubMed 79% of evolution's extra finds are new territory (Sid,
   `93ff719`). The rewriter has not been run there.
-- T2 on PubMed: novelty fitness off (`--fitness-mode raw`; a null on TRQA, where 65% of
-  selections are all-zero ties against 8-9% here) and population 12 vs 6.
 - SEC column of T1 (one question); ReAct baseline not built.
