@@ -133,6 +133,9 @@ class EvolutionRun:
         self.dedup = bool(cfg.get("dedup_queries"))
         self._tried = {}
         self.children_rejected = Counter()
+        # history_in_prompt: every query run, with its yield summed over generations.
+        self.history = bool(cfg.get("history_in_prompt"))
+        self._history = {}
         self._first_batches = []      # (generation, new_found, spent) of each new query's first run
         self._query_log = open(os.path.join(log_dir, "queries.jsonl"), "x")
         self._generation_log = open(os.path.join(log_dir, "generations.jsonl"), "x")
@@ -205,6 +208,8 @@ class EvolutionRun:
         shift = generation % max(len(population), 1)
         order = population[shift:] + population[:shift]
         for query in order:
+            # bred_depth: how deep a bred query is judged; gen0 keeps judge_depth.
+            q_depth = self.cfg.get("bred_depth", depth) if query.origin == "bred" else depth
             result = {"query_id": query.query_id, "branch": query.branch,
                       "query": query.text, "generation": generation,
                       "origin": query.origin, "parents": query.parents,
@@ -217,11 +222,11 @@ class EvolutionRun:
             if not hits:
                 continue
             self._observe(hits, query.query_id, generation)
-            top_all = list(first_rank_per_filing(hits))[:depth]
+            top_all = list(first_rank_per_filing(hits))[:q_depth]
             result["examined"] = len(top_all)
             result["rediscovered"] = sum(
                 1 for f in top_all if self.ledger.state(f) == FOUND)
-            candidates = self.ledger.top_unjudged(hits, batch)
+            candidates = self.ledger.top_unjudged(hits, batch if allocate else q_depth)
             self._judge_all(candidates, query.query_id, generation, "search", result)
             live.append((query, hits, result))
         if allocate:
@@ -541,6 +546,13 @@ class EvolutionRun:
         }
         if self.dedup:
             context["tried"] = list(self._tried.values())
+        if self.history:
+            context["history"] = list(self._history.values())
+            context["branch_yield"] = {}
+            for h in self._history.values():
+                found, spent = context["branch_yield"].get(h["branch"], (0, 0))
+                context["branch_yield"][h["branch"]] = (found + h["new_found"],
+                                                        spent + h["judgments_spent"])
         return context
 
     def _fresh_children(self, context, n):
@@ -573,7 +585,7 @@ class EvolutionRun:
     def run(self, gen0_queries, max_generations=None):
         population = [Query(q["query_id"], q["branch"], q["query"], 0, "gen0")
                       for q in gen0_queries]
-        size = len(population)
+        size = self.cfg.get("population_size") or len(population)  # after gen0
         max_generations = max_generations or self.cfg.get("max_generations", 20)
         counter = 0
 
@@ -593,6 +605,13 @@ class EvolutionRun:
             found_now = self.found_in(results) + amp["found_ids"]
 
             for result in results.values():
+                if self.history:
+                    h = self._history.setdefault(
+                        (result["branch"], result["query"].lower().strip()),
+                        {"branch": result["branch"], "query": result["query"],
+                         "new_found": 0, "judgments_spent": 0})
+                    h["new_found"] += result["new_found"]
+                    h["judgments_spent"] += result["judgments_spent"]
                 result["fitness"] = self.fitness(result)
                 self._query_log.write(json.dumps(result) + "\n")
             amp["fitness"] = self.fitness(amp)

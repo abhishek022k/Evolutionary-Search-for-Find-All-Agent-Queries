@@ -94,7 +94,7 @@ def seeded_gen0(cfg, question):
             for b in (cfg.get("gen0_seed_question") or [])]
 
 
-def breeder_gen0(breeder, question, quota, seeded=()):
+def breeder_gen0(breeder, question, quota, seeded=(), cfg=None):
     """Ask the breeder for the opening population, from the question text alone.
 
     The quota is passed into the prompt rather than applied afterwards: the branch
@@ -106,7 +106,10 @@ def breeder_gen0(breeder, question, quota, seeded=()):
     context = {"question": question, "found_excerpts": [], "missed_excerpts": [],
                "rejected_excerpts": [], "elites": [], "dropped": [], "generation": 0,
                "branch_notes": "", "examples": [], "found": 0, "budget_left": 0,
-               "branch_quota": quota, "gen0": True, "seeded": list(seeded)}
+               "branch_quota": quota, "gen0": True, "seeded": list(seeded),
+               "free_branch": bool((cfg or {}).get("free_branch_choice")),
+               "explain_mechanism": bool((cfg or {}).get("explain_mechanism")),
+               "fused": bool((cfg or {}).get("fuse_population"))}
     queries = breeder.breed(context, n)
     return [{"query_id": f"g0-{i+1}", "branch": q["branch"], "query": q["query"]}
             for i, q in enumerate(queries)]
@@ -132,9 +135,10 @@ def load_or_make_gen0(args, cfg, breeder, qid, question, quota):
         left.subtract(collections.Counter(q["branch"] for q in seeds))
         left = {b: c for b, c in left.items() if c > 0}
         gen0 = seeds + breeder_gen0(breeder, question, left,
-                                    seeded=[q["branch"] for q in seeds])
+                                    seeded=[q["branch"] for q in seeds], cfg=cfg)
     got = collections.Counter(q["branch"] for q in gen0)
-    if not args.stub and got != collections.Counter(quota):
+    if (not args.stub and not cfg.get("free_branch_choice")
+            and got != collections.Counter(quota)):
         # Loud, not repaired: the text is written for the branch it came back on.
         print(f"    WARNING {qid}: gen0 branch mix {dict(got)} != requested {quota}",
               flush=True)

@@ -111,6 +111,16 @@ def build_prompt(context, n, words=SEC):
                      f"wording {w['authors']} use, then search for wordings we have NOT tried:\n"
                      + "\n".join(lines) + "\n")
 
+    if context.get("history"):
+        lines = [f"  [{h['branch']}] {h['query']!r}  ->  {h['new_found']} new in "
+                 f"{h['judgments_spent']} judgments" for h in context["history"]]
+        parts.append("EVERY QUERY RUN SO FAR, with what it found over all generations:\n"
+                     + "\n".join(lines) + "\n")
+        by_branch = ", ".join(
+            f"{b} {100 * f / s:.1f}" if s else f"{b} (nothing judged yet)"
+            for b, (f, s) in sorted(context["branch_yield"].items()))
+        parts.append(f"NEW RELEVANT {w['DOCS']} PER 100 JUDGED, BY BRANCH, SO FAR: {by_branch}\n")
+
     if context.get("tried"):
         lines = [f"  [{b}] {q!r}" for b, q in context["tried"]]
         parts.append("EVERY QUERY ALREADY RUN (a repeat is discarded unrun, so never repeat "

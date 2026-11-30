@@ -30,5 +30,27 @@
   "entity_aggregation": "rrf",
   "gen0_seed_question": [],
   "prompt_progress": false,
-  "elite_tiebreak_recent": false
+  "elite_tiebreak_recent": false,
+  "fuse_population": "all",
+  "gen0_branch_quota": {
+    "bm25": 4,
+    "embedding": 4,
+    "exact": 4
+  },
+  "generation_allowance": [
+    100,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150
+  ],
+  "explain_mechanism": true
 }

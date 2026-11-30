@@ -1,0 +1,81 @@
+{
+  "run_id": "paid_sonnet_hist_water_pollutants",
+  "arm": "evolution",
+  "started": "2026-11-29 16:24:45",
+  "git_commit": "ca5fe80b79a6c1393f36213ef4ef465c4f33cfa1",
+  "seed": 2020,
+  "budget": 4000,
+  "question_id": "water_pollutants",
+  "labels_path": "collections/pubmed/data/labels_mesh.jsonl",
+  "labels_sha256": "ab19cd34aa1ea19b82080a466a44a8f3f9cd1f2518dda0a133296b2a48681791",
+  "filings_path": "collections/pubmed/data/filings.jsonl",
+  "filings_sha256": "82e2fd62c998746c651643047c956271c13c1ef4693af8df1046857c38230d66",
+  "gen0_path": "collections/pubmed/gen0_water_pollutants.json",
+  "gen0_sha256": "90c02c9cc8dec9fa4db281b006d27bef14c22fb4a9b5f3c8a37940c055531490",
+  "population_size": 6,
+  "pilot": false,
+  "index_dir": "collections/pubmed/index/full",
+  "breeder": "claude-sonnet-5-5",
+  "stub_breeder": false,
+  "filings_in_scope": 72297,
+  "relevant_in_scope": 597,
+  "config": {
+    "seed": 2020,
+    "filings_path": "collections/pubmed/data/filings.jsonl",
+    "sections": [
+      "abstract"
+    ],
+    "chunk_words": 2000,
+    "chunk_overlap": 0,
+    "embedding_model": "BAAI/bge-small-en-v1.5",
+    "index_dir": "collections/pubmed/index/full",
+    "index_type": "flat",
+    "hnsw_m": 32,
+    "ef_construction": 200,
+    "ef_search": 2500,
+    "search_k": 2000,
+    "labels_path": "collections/pubmed/data/labels_mesh.jsonl",
+    "question_id": "antibacterials",
+    "judgment_budget": 4000,
+    "judge_depth": 25,
+    "amplify_cap": 25,
+    "amplify_k": 200,
+    "elites_per_branch": 1,
+    "breeder_model": "claude-sonnet-5-5",
+    "max_generations": 40,
+    "metadata_amplify": false,
+    "metadata_path": "collections/pubmed/data/mesh.jsonl",
+    "metadata_hidden_path": "collections/pubmed/data/mesh_hidden.json",
+    "corpus": {
+      "corpus": "PubMed/MEDLINE biomedical abstracts",
+      "doc": "abstract",
+      "docs": "abstracts",
+      "authors": "authors",
+      "chunk": "a 200-word abstract",
+      "exact_examples": "\"randomized controlled trial\", \"case report\",\n           \"in vitro\", \"dose-dependent\""
+    },
+    "questions": {
+      "water_pollutants": {
+        "question": "Is this abstract about chemical water pollutants? MeSH scope note: Chemical compounds which pollute the water of rivers, streams, lakes, the sea, reservoirs, or other bodies of water.",
+        "yes": "The pollutants are a subject of the study. Narrower kinds count, such as landfill leachate.",
+        "no": "Water or chemicals mentioned only in passing, when the pollution itself is not studied."
+      },
+      "susceptibility_testing": {
+        "question": "Is this abstract about microbial sensitivity tests? MeSH scope note: Any tests that demonstrate the relative efficacy of different chemotherapeutic agents against specific microorganisms (i.e., bacteria, fungi, viruses).",
+        "yes": "Such a test is performed or studied. Narrower kinds count, such as minimum inhibitory concentration, bacterial, fungal or viral drug sensitivity tests, and antibiograms.",
+        "no": "Drug efficacy in patients with no test of the microorganism's sensitivity."
+      },
+      "antibacterials": {
+        "question": "Is this abstract about anti-bacterial agents? MeSH scope note: Substances that inhibit the growth or reproduction of BACTERIA.",
+        "yes": "Such a substance is a subject of the study. Narrower classes count, and so does any specific substance whose pharmacological action is anti-bacterial, even when the abstract never uses the word.",
+        "no": "Bacteria studied with no anti-bacterial substance as a subject."
+      },
+      "combination_chemo": {
+        "question": "Is this abstract about combined antineoplastic chemotherapy protocols? MeSH scope note: The use of two or more chemicals simultaneously or sequentially in the drug therapy of neoplasms. The drugs need not be in the same dosage form.",
+        "yes": "Two or more drugs are used together or in sequence to treat a neoplasm, and that regimen is a subject of the study.",
+        "no": "A single agent, or a combination used for something other than treating a neoplasm."
+      }
+    },
+    "history_in_prompt": true
+  }
+}

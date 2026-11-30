@@ -25,18 +25,22 @@ sys.path.insert(0, ROOT)
 
 from engine import TrqaEngine                                      # noqa: E402
 
-BUDGETS = (100, 200, 300, 500, 1000)
+DEFAULT_BUDGETS = (100, 200, 400, 600, 800, 1000)
 K0 = 60
 
 
 def dedup(ranked):
-    """Passage ranking -> entity ranking, first occurrence wins."""
-    seen, order = set(), []
-    for _, ent, _ in ranked:
-        if ent not in seen:
-            seen.add(ent)
-            order.append(ent)
-    return order
+    """Passage ranking -> entity ranking, summing each entity's evidence.
+
+    Not first-occurrence. An entity has ~6.89 passages, and ranking it by its single
+    best one discards the rest; summing RRF weight over all of its retrieved passages
+    is worth +4 recall points on bm25 and is what the campaign engine now does, so the
+    baseline has to be scored the same way or the comparison is unfair in our favour.
+    """
+    score = collections.defaultdict(float)
+    for _, ent, rank in ranked:
+        score[ent] += 1.0 / (K0 + rank)
+    return sorted(score, key=lambda e: -score[e])
 
 
 def rrf(*rankings):
@@ -55,9 +59,12 @@ def main():
     p.add_argument("--config", default=os.path.join(ROOT, "collections/trqa/config.json"))
     p.add_argument("--queries", help="File of query ids; default is all of them.")
     p.add_argument("--depth", type=int, default=8000)
+    p.add_argument("--budgets", type=int, nargs="+", default=list(DEFAULT_BUDGETS),
+                   help="Entity budgets to score at. Must match the campaign's.")
     p.add_argument("--out", help="Write per-query recalls here (JSON).")
     args = p.parse_args()
 
+    budgets = tuple(args.budgets)
     cfg = json.load(open(args.config))
     if os.environ.get("TRQA_DIR"):
         cfg["trqa_dir"] = os.environ["TRQA_DIR"]
@@ -73,11 +80,15 @@ def main():
 
     qids = ([l.strip() for l in open(args.queries) if l.strip()] if args.queries
             else sorted(gold))
+    # Baselines are built from RAW passage rankings and aggregated explicitly below,
+    # so the engine's own entity aggregation is switched OFF here. Leaving it on would
+    # aggregate twice and the numbers would not match the published comparison.
+    cfg["entity_aggregation"] = "first"
     engine = TrqaEngine(cfg)
     print(f"{len(qids)} queries, depth {args.depth}", flush=True)
 
     arms = ("bm25", "dense", "rrf")
-    rec = {a: {n: [] for n in BUDGETS} for a in arms}
+    rec = {a: {n: [] for n in budgets} for a in arms}
     per_query = {a: {} for a in arms}      # arm -> qid -> {budget: recall}
     t0 = time.time()
     for i, qid in enumerate(qids, 1):
@@ -87,7 +98,7 @@ def main():
         for name, ranking in (("bm25", b), ("dense", d), ("rrf", rrf(b, d))):
             order = dedup(ranking)
             per_query[name][qid] = {}
-            for n in BUDGETS:
+            for n in budgets:
                 r = len(rel & set(order[:n])) / len(rel)
                 rec[name][n].append(r)
                 per_query[name][qid][n] = r
@@ -96,7 +107,7 @@ def main():
 
     print(f"\n{'entities':>9}" + "".join(f"{a.upper():>10}" for a in arms))
     print("-" * (9 + 10 * len(arms)))
-    for n in BUDGETS:
+    for n in budgets:
         print(f"{n:>9}" + "".join(
             f"{100*sum(rec[a][n])/len(rec[a][n]):>10.2f}" for a in arms))
     print(f"\n[{time.time()-t0:.0f}s]  RRF k0={K0}, fused on the passage ranking "

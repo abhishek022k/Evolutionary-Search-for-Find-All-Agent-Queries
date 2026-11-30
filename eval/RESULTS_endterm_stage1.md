@@ -433,3 +433,203 @@ Fixed in advance, the best single setting (k-means 1,024, top-10 cells by finds)
    cell choice; a fixed real setting gets about +0.5. Phases B and C are not worth
    building or paying for. One campaign per question, so the per-question numbers are
    noisy; the ceiling is the robust part.
+
+## Is it breadth? Evolution with no survivors (Haiku, paid)
+
+Run 2026-11-29, follow-up to Arnav's Lane A finding (`eval/RESULTS_endterm_laneA_pubmed.md`
+on `person-a-rewriter-baselines`): a rewriter writing 3 fresh queries per call ties or
+beats evolution at equal LLM calls, and evolution spends 45% of its search judgments
+deepening survivors. Test: the same default loop with `--elites-per-branch 0`, so every
+generation is 6 fresh queries and nothing is deepened. Haiku 5.5, seeds 1-3, budget
+4,000, all 4 questions, run ids `pubmed_evo0_haiku_<q>_s<seed>`. 12 runs, **$0.376**,
+30.8 calls per run (evolution 29). Comparison arms are Arnav's committed curves
+(`eval/results/t1_pubmed_curves.json`, same model, seeds, gen0, judge).
+
+Recall %, mean of 3 seeds (papers found at 4,000, min-max over seeds):
+
+| question | arm | 500 | 1,000 | 2,000 | 3,000 | 4,000 | found |
+|---|---|---:|---:|---:|---:|---:|---|
+| water_pollutants | evolution | 37.6 | 57.5 | 80.1 | 90.9 | 94.8 | 561-575 |
+| | rewriter 3/call | 38.6 | 57.7 | 83.8 | 92.7 | 96.0 | 569-576 |
+| | no survivors | 36.7 | 58.8 | 80.4 | 88.2 | 93.2 | 549-561 |
+| susceptibility_testing | evolution | 37.7 | 55.2 | 72.7 | 79.8 | 84.9 | 500-507 |
+| | rewriter 3/call | 40.5 | 58.7 | 77.4 | 85.8 | 89.5 | 528-531 |
+| | no survivors | 37.5 | 56.5 | 71.6 | 81.7 | 87.0 | 512-520 |
+| antibacterials | evolution | 17.5 | 32.3 | 52.4 | 64.2 | 69.7 | 1277-1287 |
+| | rewriter 3/call | 18.3 | 29.0 | 52.0 | 61.7 | 70.2 | 1244-1321 |
+| | no survivors | 16.1 | 28.7 | 47.1 | 59.8 | 67.8 | 1225-1284 |
+| combination_chemo | evolution | 36.3 | 53.4 | 73.0 | 81.9 | 86.9 | 381-401 |
+| | rewriter 3/call | 34.6 | 53.2 | 75.5 | 84.0 | 89.1 | 398-406 |
+| | no survivors | 33.0 | 57.3 | 74.0 | 83.1 | 88.6 | 394-409 |
+| **mean** | RRF gen0 | 31.4 | 45.8 | 60.7 | 68.3 | 72.9 | |
+| | evolution | 32.3 | 49.6 | 69.6 | 79.2 | 84.1 | |
+| | rewriter 3/call | 33.0 | 49.7 | 72.2 | 81.0 | **86.2** | |
+| | no survivors | 30.8 | 50.3 | 68.3 | 78.2 | **84.2** | |
+
+1. **Removing survivors does nothing on the mean** (84.2 vs 84.1 at 4,000; −1.3 to +0.7
+   at every budget). Spending every judgment on fresh queries is not what the 3-per-call
+   rewriter has over evolution.
+2. **Per question it cuts both ways:** survivors hurt on `susceptibility_testing`
+   (512-520 vs 500-507, seed ranges do not overlap) and help on `water_pollutants`
+   (549-561 vs 561-575) and `antibacterials`; `combination_chemo` is within spread.
+3. **What still separates the rewriter** (+2.0 over no-survivors at 4,000, clear only on
+   `susceptibility_testing` and `water_pollutants`): it judges 50 per fresh query against
+   25, and its prompt shows every query it has run with its yield, where evolution shows
+   only the last generation. Our `dedup_queries` added the tried list (without yields)
+   and did not move Sonnet recall on two questions, so depth per fresh query is the
+   stronger candidate. Untested.
+
+## Is it depth per fresh query? No — deeper is worse (Haiku, paid)
+
+Run 2026-11-29. Arm: `--elites-per-branch 0 --population-size 3 --bred-depth 50` —
+3 fresh queries a generation, each judged 50 deep, gen0 unchanged. That matches Arnav's
+3-per-call rewriter on everything but the prompt. Haiku 5.5, seeds 1-3, budget 4,000,
+run ids `pubmed_d50_haiku_<q>_s<seed>`. 12 runs, **$0.279**, 30.8 calls per run.
+
+Mean recall % over the 4 questions (3 seeds):
+
+| arm | 500 | 1,000 | 2,000 | 3,000 | 4,000 |
+|---|---:|---:|---:|---:|---:|
+| evolution (Arnav) | 32.3 | 49.6 | 69.6 | 79.2 | 84.1 |
+| rewriter 3/call (Arnav) | 33.0 | 49.7 | 72.2 | 81.0 | **86.2** |
+| no survivors, 6 × 25 | 30.8 | 50.3 | 68.3 | 78.2 | 84.2 |
+| no survivors, 3 × 50 | 31.0 | 48.9 | 67.2 | 76.2 | **81.5** |
+
+At 4,000 per question (found, min-max over seeds): water 551-560 (evolution 561-575),
+susceptibility 499-508 (500-507), **antibacterials 1,119-1,176 (1,277-1,287)**,
+combination 384-390 (381-401).
+
+1. **Depth is not the rewriter's advantage.** Judging fresh queries 50 deep instead of 25
+   costs 2.7 points on the mean and 7 on `antibacterials`, where the seed ranges are far
+   apart.
+2. **The branch mix barely moves:** bred judgments go bm25 39-40%, embedding 37-39%,
+   amplify 18-19%, **exact 3-4%**, in both no-survivor arms. Exact is the best-yielding
+   branch (32-39 finds per 100 against 13-15 for bm25 and embedding) and gets the least.
+3. **What is left is the prompt.** The rewriter shows every query it has run *with its
+   yield* and lets the writer pick the branch; Arnav reports its 1-per-call version puts
+   37-52% of `antibacterials` judgments on exact. Evolution's breeder sees only the last
+   generation and is told to spread across branches. Best remaining hypothesis: the
+   breeder under-uses exact because it cannot see that exact pays. Untested.
+
+## Is it the prompt? Yes — history in the prompt closes the gap (Haiku, paid)
+
+Run 2026-11-29. Arm: the default loop plus `--history-in-prompt` — the breeder sees
+every query run so far with its new finds and judgments summed over generations, and
+new finds per 100 judged by branch. Selection, depth, population and the "spread them
+across branches" instruction are unchanged. Haiku 5.5, seeds 1-3, budget 4,000, run ids
+`pubmed_hist_haiku_<q>_s<seed>`. 12 runs, **$0.388**, 28.6 calls per run (evolution 29).
+
+Recall % (mean of 3 seeds; found at 4,000, min-max over seeds):
+
+| question | arm | 500 | 1,000 | 2,000 | 3,000 | 4,000 | found |
+|---|---|---:|---:|---:|---:|---:|---|
+| water_pollutants | evolution | 37.6 | 57.5 | 80.1 | 90.9 | 94.8 | 561-575 |
+| | rewriter 3/call | 38.6 | 57.7 | 83.8 | 92.7 | 96.0 | 569-576 |
+| | evolution + history | 36.6 | 58.3 | 80.8 | 91.9 | 94.4 | 552-577 |
+| susceptibility_testing | evolution | 37.7 | 55.2 | 72.7 | 79.8 | 84.9 | 500-507 |
+| | rewriter 3/call | 40.5 | 58.7 | 77.4 | 85.8 | 89.5 | 528-531 |
+| | evolution + history | 38.1 | 58.2 | 76.8 | 83.6 | 89.7 | 528-533 |
+| antibacterials | evolution | 17.5 | 32.3 | 52.4 | 64.2 | 69.7 | 1277-1287 |
+| | rewriter 3/call | 18.3 | 29.0 | 52.0 | 61.7 | 70.2 | 1244-1321 |
+| | evolution + history | 17.7 | 31.2 | 54.0 | 64.9 | 71.0 | 1267-1354 |
+| combination_chemo | evolution | 36.3 | 53.4 | 73.0 | 81.9 | 86.9 | 381-401 |
+| | rewriter 3/call | 34.6 | 53.2 | 75.5 | 84.0 | 89.1 | 398-406 |
+| | evolution + history | 35.6 | 55.1 | 73.6 | 83.1 | 89.0 | 397-404 |
+| **mean** | evolution | 32.3 | 49.6 | 69.6 | 79.2 | 84.1 | |
+| | rewriter 3/call | 33.0 | 49.7 | 72.2 | 81.0 | **86.2** | |
+| | **evolution + history** | 32.0 | **50.7** | 71.3 | 80.9 | **86.0** | |
+
+1. **The prompt was the rewriter's edge.** One prompt change takes evolution from 84.1 to
+   86.0 at 4,000 (+1.9), level with the rewriter (86.2), at the same number of calls.
+   On `susceptibility_testing` it moves from 500-507 to 528-533 found, the same as the
+   rewriter (528-531); on the other three it is at or above evolution and within the
+   seed spread of the rewriter.
+2. **Combined with the earlier tests:** removing survivors (84.2) and judging fresh
+   queries deeper (81.5) do not help; showing the writer what has paid does. On PubMed,
+   what the query writer can see matters more than how queries are selected or how deep
+   they are judged.
+3. **Mechanism, partly:** the exact branch's share of judgments doubles, 4% → 8%, against
+   the no-survivor arm (the default arm's per-query logs are not in the repo), while the
+   share of queries written as exact stays ~35%. The breeder writes exact phrases that
+   match more abstracts once it can see which ones paid; their yield falls from 32 to 27
+   per 100 as they are judged more. Branch-mix comparison is against a different arm, so
+   treat it as indicative.
+4. Caveat: 3 seeds, Haiku only. The Sonnet check is the obvious next run.
+
+## Sonnet check of history in the prompt — no gain
+
+Run 2026-11-29, approved by Sid. Default loop plus `--history-in-prompt`, Sonnet 5.5,
+seed 2020, budget 4,000, run ids `paid_sonnet_hist_<q>`, compared with the Sonnet
+default-loop runs above (same seed, only the prompt differs). 4 runs, **$2.252**
+($0.50-0.63 each; the history lengthens the prompt). Lane B paid total: **$5.84**.
+
+Recall %:
+
+| question | arm | 500 | 1,000 | 2,000 | 3,000 | 4,000 | found |
+|---|---|---:|---:|---:|---:|---:|---:|
+| water_pollutants | Sonnet | 40.4 | 68.0 | 87.9 | 94.1 | 95.8 | 572 |
+| | Sonnet + history | 41.4 | 67.3 | 88.1 | 93.0 | 95.8 | 572 |
+| susceptibility_testing | Sonnet | 38.0 | 61.5 | 79.7 | 88.2 | 90.9 | 538 |
+| | Sonnet + history | 40.5 | 63.2 | 82.9 | 88.2 | 90.4 | 535 |
+| antibacterials | Sonnet | 18.7 | 34.3 | 53.3 | 62.4 | 67.6 | 1,244 |
+| | Sonnet + history | 19.1 | 33.8 | 50.5 | 62.5 | 68.9 | 1,268 |
+| combination_chemo | Sonnet | 38.1 | 61.6 | 79.8 | 87.6 | 92.0 | 415 |
+| | Sonnet + history | 39.0 | 57.9 | 77.6 | 88.0 | 92.2 | 416 |
+| **mean** | RRF gen0 | 31.4 | 45.8 | 60.7 | 68.3 | 72.9 | |
+| | Sonnet | 33.8 | 56.4 | 75.2 | 83.1 | 86.6 | |
+| | Sonnet + history | 35.0 | 55.6 | 74.8 | 82.9 | 86.8 | |
+
+1. **No effect with Sonnet:** −0.8 to +1.2 points at every budget, +0.3 at 4,000.
+2. **The same behaviour change, without the payoff:** exact's share of bred judgments
+   rises 2% → 7% (Haiku: 4% → 8%), and its yield falls from 50.7 to 27.3 per 100.
+3. **Reading, with the Haiku result:** history lifts Haiku from 84.1 to 86.0, about where
+   Sonnet already is without it (86.6). The stronger model gets from last generation's
+   elites and excerpts what the weaker one needs spelled out. So the claim is narrower
+   than "the prompt is what matters": **a weak breeder needs to see what has paid; a
+   strong one does not.** Haiku + history costs about $0.03 a run against Sonnet's
+   $0.40-0.50 for the same recall.
+4. Caveat: one Sonnet seed per question against three for Haiku.
+
+## What do the `antibacterials` misses have in common? (free)
+
+Run 2026-11-29. `scripts/pubmed/miss_names.py antibacterials`, over the 12 local runs
+on this question (3 Sonnet, 9 Haiku). Each miss is checked against its own key
+descriptors by MeSH name and entry terms (`mesh/d2025.bin`). Question asked: would
+exact queries on specific instances (drug names) written by the breeder reach them?
+
+1. **A single run's misses are mostly reachable.** A run misses 574-597; **61%** of those
+   are found by at least one of the other runs. The 12 runs together find 1,609 of
+   1,841 (87%) against 67-71% for one run — but on 12× the judgments, so this is
+   variance between runs, not a method.
+2. **What no run finds (232) is mostly not about antibacterial use.** 41% name one of
+   their own key descriptors, and the top ones are drugs whose MeSH pharmacological
+   action includes antibacterial but which these papers use for something else:
+   sirolimus (47 of the 232), mycophenolic acid (10), acetic acid (10), thalidomide (4).
+   58% name no key descriptor at all and are relevant only through the indexer's tag.
+3. **Real antibiotic names are a small slice.** In one run's misses the named drugs are
+   led by the class tag itself (88), then sirolimus 59, acetic acid 21, mycophenolic acid
+   17; actual antibiotics (minocycline 15, ampicillin 5, chloramphenicol 5, amoxicillin 5,
+   vancomycin, rifampin) are tens. An LLM asked to list antibacterial drugs would write
+   those, not sirolimus.
+4. **Verdict: instance expansion is not worth building.** The ceiling it could reach is a
+   few points on one question, and most of that other runs already reach.
+5. **Answer-key caveat for the report:** 226 of the 1,841 relevant (12.3%) are relevant
+   *only* through one of 16 drugs whose antibacterial action is incidental to their
+   usual use (sirolimus, thalidomide, acetic acid, mycophenolic acid, amphotericin B,
+   ...; the list is my judgment). The PharmacologicalAction explode that fixed the key in
+   Stage 0 also pulls these in, so `antibacterials` recall is capped below 100% by key
+   noise, not only by search.
+
+**Follow-up: can run-to-run variety be bought at equal budget? No.** Islands replayed
+from the existing Haiku logs (a run's first n judgments are exactly an n-budget run).
+Mean recall at a total of 4,000 judgments:
+
+| arm | one run × 4,000 | two runs × 2,000, union | three runs × 1,333, union |
+|---|---:|---:|---:|
+| evolution + history | 86.0 | 79.7 | 74.5 |
+| no survivors | 84.2 | 75.3 | 70.3 |
+
+Splitting the budget loses 6-9 points on every question: the late judgments of one long
+run are worth more than the early judgments of a second. (Separate runs re-judge some of
+the same abstracts, which a shared-ledger island model would not; that cannot close a
+gap this size.)
