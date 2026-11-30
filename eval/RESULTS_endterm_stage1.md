@@ -1010,3 +1010,35 @@ evolution call counts, which the control matches to within a call or two.)
    calls a single rewriter is slightly better.*
 4. The 10-question comparisons are at 4,000 only, because Lane A's rw3 runs on the
    original 4 kept summary.json alone.
+
+## Does breeding explore or re-rank on PubMed? (free)
+
+Run 2026-11-30. The PubMed counterpart of TRQA's static-gen0 control
+(`eval/RESULTS_trqa_static_gen0.md`), which found breeding only re-ranks there: 109 of
+110 extra finds were already in the gen0 pool. On PubMed static RRF *is* the gen0
+ensemble judged top-down, so the question is where evolution's extra finds come from.
+`eval/explore_vs_rerank.py` re-runs only the 6 gen0 searches per question (top
+`search_k` = 2,000 each) and splits every relevant abstract a run found within 4,000
+judgments that RRF did not into **reachable** (in some gen0 query's top 2,000) or
+**new territory** (in none).
+
+| arm | runs | extra finds over RRF per run | reachable from gen0 | new territory | of new: found by amplify |
+|---|---:|---:|---:|---:|---:|
+| evolution (`haiku_ctl`) | 30 | 172 | 21% | **79%** | 23% |
+| rewriter (`rw3`, the 6 added questions) | 18 | 183 | 20% | **80%** | 12% |
+
+Gen0's pool holds 57-87% of each answer set (TRQA: 97.8%). New territory is 58-86% of
+the extras on every question; lowest where the pool is fullest (`combination_chemo` 87%
+in pool, 58% new; `health_kap` 81%, 68%).
+
+1. **On PubMed, breeding explores.** Four in five extra finds are abstracts no gen0
+   query reached, and bred search queries, not amplify, found three quarters of them.
+   The opposite of TRQA, and the same density split as everything else between the two
+   collections: TRQA's gen0 already reaches almost every answer, so the only work left
+   is ranking; PubMed's reaches 57-87%, so new queries pay.
+2. **The rewriter explores the same way** (80%), with less help from amplify. Its
+   edge over evolution is not that it explores and evolution re-ranks.
+3. Selection is also live on PubMed: 8-9% of branch selections are all-zero ties
+   (`lb_haiku_ctl`, `pubmed_hist_haiku`), against 64.7% on TRQA
+   (`eval/RESULTS_trqa_fitness_ablation.md`). So evolution loses to the rewriter here
+   with its selection working, not stuck on ties.
