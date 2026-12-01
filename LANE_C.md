@@ -62,6 +62,18 @@ archive so far) is +2.77 at k=400 (p=0.0052) in replay and ran live as
 `progressive_n10` — direction held, 0 fallbacks, $0.8813. Mechanism: **voting is
 decoupled from survival**; `select_elites` still picks breeding parents.
 
+### Archive fusion is a property of ALLOCATION, not of our breeder
+
+`RESULTS_trqa_rewriter_archive.md` (live, $1.3685): the same free lever applied to Lane
+A's single-thread rewriter — a generator we did not build — gives **+3.66 at k=600 on a
+6-0 split (p=0.031)**, the same magnitude and the same mid-curve shape it has on our own
+loop (+1.99 at k=600 there, same 10 campaigns). Meanwhile the two architectures **tie**
+under equal allocation (92.06 vs 92.37 at k=1,000, no consistent sign). The generator is
+not where the recall comes from; the allocation is.
+
+Do not confuse the two comparisons. Against the **plain rewriter** the lever wins;
+against **evolution + archive** it is a null. Both are in that document.
+
 ### Adopted configuration (every element measured, none assumed)
 
 | setting | evidence |
@@ -83,6 +95,7 @@ Newest first. All are aggregates only; all state their cost.
 
 | document | settles |
 | --- | --- |
+| `RESULTS_trqa_rewriter_archive.md` | **The lever transfers.** Archive fusion on Lane A's rewriter: **+3.66 @600 (6-0, p=0.031)** over the plain rewriter, matching its size on our own loop — while the two architectures tie (92.06 vs 92.37 @1000). Settles the writing-time caveat `RESULTS_trqa_rewriter.md` left open: the rewriter's queries still fuse better when fed archive outcomes (0-6 @600, p=0.0312), but both arms score 5-7 points higher fused than live, which is why the gap never converts. $1.3685. |
 | `RESULTS_trqa_static74.md` | **The control archive fusion owed.** 74 queries written BLIND vs the loop's own, matched count, same scoring: evolved queries win **+14.07 @100 (9-0, p=0.0039)** and +13.48 @200. "More queries, not better ones" is dead. But blind-74 beats the *live loop* at k=100 (42.24 vs 37.90) — the queries are good, the early allocation wasted them. $0.6974. |
 | `RESULTS_trqa_adaptive_live.md` | `k=3 +backload` live: **a null** (-0.21 @100 against a predicted +6.15). No starvation either — min 2 positives to gen 1, bred-query precision rose 24.8% -> 43.3%. The replay was wrong about the risk and the reward; it models no amplify step. $0.9355. |
 | `RESULTS_trqa_rewriter.md` | **The adaptive baseline, finally run here.** Live it is a **tie** at every budget — population + novelty selection buys nothing. With allocation held constant by fusing both query sets identically, **the rewriter's queries beat ours by 6.13 at k=400 (2-14, p=0.0042)**. Our allocation was compensating for worse queries. $2.61. |
