@@ -88,8 +88,15 @@ The rewriter keeps round-robin, which `RESULTS_trqa_improvement_arms.md` measure
 ~7.4 points worse than consensus at k=100. Give both arms the same fusion and we lose.
 
 The uncomfortable corollary, visible in the table: `rewriter_f` reaches **88.72** at
-k=1,000 against `campaign_f`'s 86.42. The best configuration this project has measured
-on these ids is **the rewriter's queries under our archive fusion** — not ours.
+k=1,000 against `campaign_f`'s 86.42 — the rewriter's queries score higher under our
+own fusion than ours do.
+
+**Do not read that as a deployable configuration.** It is a replay in which every query
+votes from judgment 1, which no live run can do. Run live
+(`RESULTS_trqa_rewriter_archive.md`) the rewriter under archive fusion **ties**
+evolution under archive fusion, 92.06 against 92.37 at k=1,000. The query-quality gap is
+real and does not convert into recall, because by the time the better queries exist most
+of the budget is spent.
 
 ## Caveats
 
@@ -98,8 +105,10 @@ on these ids is **the rewriter's queries under our archive fusion** — not ours
 - **The replay holds allocation constant at SCORING time, not at WRITING time.** The
   rewriter wrote its queries while being fed round-robin outcomes and we wrote ours
   while being fed consensus outcomes. This bounds the query-quality question; it does
-  not settle it. A live rewriter-plus-archive-fusion run is the honest test and has not
-  been paid for.
+  not settle it. **Settled 2026-11-30 by `RESULTS_trqa_rewriter_archive.md`:** fed
+  archive-fusion outcomes instead, on a second id set, the rewriter's queries still
+  fuse better (0-6 at k=600, p = 0.0312). Not a replay artefact, and not a handicap
+  from round-robin feedback.
 - One collection, one breeder model, one prompt family.
 - `abl25` is slightly harder than the full 50 at the top of the curve (RRF@1000 77.87
   against 80.72), which is why evolution reads 84.86 here against the 86.33 headline.
