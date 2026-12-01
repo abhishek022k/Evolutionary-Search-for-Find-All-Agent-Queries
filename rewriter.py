@@ -113,10 +113,17 @@ class LLMRewriter:
         self.fallback = StubRewriter()
         self.fallbacks_used = 0
 
+    def prompt_for(self, context):
+        """The user message for this round. A hook so a collection can supply its own
+        prompt without this file knowing about it -- scripts/trqa/trqa_rewriter.py
+        overrides it to swap in TRQA's branch guide, which differs from the shared one
+        (there `exact` is cut at k, not complete). Mirrors LLMBreeder.prompt_for."""
+        return build_rewrite_prompt(context, self.words)
+
     def rewrite(self, context):
         """Returns a list of context['n'] queries (fewer only if the model gave fewer)."""
         n = context.get("n", 1)
-        prompt = build_rewrite_prompt(context, self.words)
+        prompt = self.prompt_for(context)
         last_error = None
         for _ in range(self.attempts):
             try:
