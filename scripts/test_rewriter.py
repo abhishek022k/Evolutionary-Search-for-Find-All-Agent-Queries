@@ -157,6 +157,34 @@ def main():
                 in build_rewrite_prompt(ctx1) and "HOW YOUR QUERY IS USED" in
                 build_rewrite_prompt(ctx1))
 
+    # Archive fusion: retired queries vote, but stay out of the prompt and vote once.
+    tmp = fresh_dir()
+    engine, labels, cfg, gen0 = make_setup(amplify_cap=4)
+    cfg["fuse_population"] = "archive"
+    run = RewriterRun(engine, labels, engine.filing_ids, cfg, log_dir=tmp, budget=120,
+                      question_text="test question", seed=7, verbose=False,
+                      writer=CyclingWriter(), round_depth=15, amplify_every=15, max_calls=2,
+                      queries_per_call=3)
+    try:
+        run.run(gen0)
+    finally:
+        run.finish()
+    queries = rows(tmp, "queries.jsonl")
+    judged = rows(tmp, "judgments.jsonl")
+    live = {(q["generation"], q["query"]) for q in queries if not q.get("archived")}
+    ok &= check("archive: retired queries vote in later rounds",
+                any(q.get("archived") for q in queries))
+    written = [q for q in queries if not q.get("archived") and q["origin"] != "amplify"]
+    ok &= check("archive: prompt history is one row per live query, as without archive",
+                len(run.history) == len(written)
+                and all((h["round"], h["query"]) in live for h in run.history),
+                f"{len(run.history)} history rows, {len(written)} live queries")
+    voters = [(q.branch, q.text) for q, _hits in run._archive.values()]
+    ok &= check("archive: a replayed query votes once", len(voters) == len(set(voters)),
+                f"{len(voters)} voters, {len(set(voters))} distinct")
+    ok &= check("archive: no filing judged twice",
+                len({r["filing_id"] for r in judged}) == len(judged))
+
     # Round 0 must be evolution's generation 0, judgment for judgment.
     tmp_e, tmp_r = fresh_dir(), fresh_dir()
     engine, labels, cfg, gen0 = make_setup()

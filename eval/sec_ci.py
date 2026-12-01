@@ -22,11 +22,15 @@ RELEVANT = 129
 ARMS = {"rrf": "sec_rrf_gen0", "evolution": "lb_sec_ctl_s{s}", "rw3": "lb_sec_rw3_s{s}",
         "fuse_all": "lb_sec_fuse_all_s{s}", "archive": "lb_sec_archive_s{s}",
         "sonnet_midterm": "v4_sonnet_s{s}", "opus_midterm": "v4_opus_s{s}",       # default loop, Nov 4 code
-        "archive_sonnet": "lb_sec_archive_sonnet_s{s}", "rw3_sonnet": "lb_sec_rw3_sonnet_s{s}"}
+        "archive_sonnet": "lb_sec_archive_sonnet_s{s}", "rw3_sonnet": "lb_sec_rw3_sonnet_s{s}",
+        "rw3archive": "lb_sec_rw3archive_s{s}", "rw3archive_sonnet": "lb_sec_rw3archive_sonnet_s{s}"}
 COMPARISONS = (("evolution", "rrf"), ("rw3", "rrf"), ("rw3", "evolution"),
                ("fuse_all", "evolution"), ("archive", "evolution"), ("archive", "fuse_all"),
                ("archive", "rw3"), ("archive_sonnet", "sonnet_midterm"), ("rw3_sonnet", "sonnet_midterm"),
-               ("archive_sonnet", "rw3_sonnet"), ("archive_sonnet", "rrf"), ("rw3_sonnet", "rrf"))
+               ("archive_sonnet", "rw3_sonnet"), ("archive_sonnet", "rrf"), ("rw3_sonnet", "rrf"),
+               ("rw3archive", "rw3"), ("rw3archive", "archive"), ("rw3archive", "evolution"),
+               ("rw3archive_sonnet", "rw3_sonnet"), ("rw3archive_sonnet", "archive_sonnet"),
+               ("rw3archive_sonnet", "sonnet_midterm"))
 
 
 def curve(run):
