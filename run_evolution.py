@@ -104,6 +104,8 @@ def main():
     p.add_argument("--rethink-on-stall", action="store_true",
                    help="Component: when fresh queries' yield halves, ask for a diagnosis "
                         "and new angles in the next prompt.")
+    p.add_argument("--fuse-until", type=int,
+                   help="With --fuse-population: fuse only until this many judgments are spent.")
     p.add_argument("--run-id")
     args = p.parse_args()
 
@@ -144,6 +146,10 @@ def main():
         cfg["coverage_map"] = True
     if args.rethink_on_stall:
         cfg["rethink_on_stall"] = True
+    if args.fuse_until is not None:
+        if not args.fuse_population:
+            p.error("--fuse-until needs --fuse-population")
+        cfg["fuse_until"] = args.fuse_until
     labels_path = args.labels or cfg["labels_path"]
     question = args.question or cfg["question_id"]
     if not labels_path or not question:

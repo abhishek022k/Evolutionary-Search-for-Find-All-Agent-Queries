@@ -506,6 +506,19 @@ def main():
     ok &= check("fuse_population=gen0 fuses generation 0 only",
                 judged["gen0", 0][0] == ids and judged["gen0", 1][0] == {F[2], F[4], F[6]},
                 str(sorted(judged["gen0", 1][0])))
+    until = {}
+    for limit in (0, 100):        # fuse_until: fused while fewer judgments than this are spent
+        tmp12 = fresh_dir()
+        _e, labels, cfg, _ = make_setup(depth=1)
+        cfg["fuse_population"], cfg["fuse_until"] = "all", limit
+        run = EvolutionRun(Scripted(), labels, F, cfg, StubBreeder(seed=1), tmp12, 100,
+                           "test question", seed=7, verbose=False)
+        run.run_population(pop, 1, {})
+        until[limit] = {f for f in F[:8] if run.ledger.judgment(f)}
+        run.finish()
+        shutil.rmtree(tmp12, ignore_errors=True)
+    ok &= check("fuse_until: fused below the limit, each query's own top at or past it",
+                until[100] == ids and until[0] == {F[2], F[4], F[6]}, str(until))
 
     for path in (tmp, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, tmp8, tmp9):
         shutil.rmtree(path, ignore_errors=True)

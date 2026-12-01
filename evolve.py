@@ -215,6 +215,10 @@ class EvolutionRun:
         the caller with everything spent up to that point.
         """
         mode = self.cfg.get("fuse_population")
+        # fuse_until: fuse only while fewer judgments than this are spent; on PubMed
+        # fusion wins the opening and loses the end (RESULTS_endterm_stage1.md).
+        if self.judge.used >= self.cfg.get("fuse_until", math.inf):
+            mode = None
         if mode == "all" or (mode == "gen0" and generation == 0):
             return self._run_fused(population, generation, results)
         depth = self.cfg["judge_depth"]

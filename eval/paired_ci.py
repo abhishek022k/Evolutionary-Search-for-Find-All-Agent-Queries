@@ -60,6 +60,10 @@ ARMS = {
     "raw": "pubmed_raw_haiku_{q}_s{s}",              # Lane A T2: --fitness-mode raw
     "p12": "pubmed_p12_haiku_{q}_s{s}",              # Lane A T2: --population-size 12
     "sonnet_rw3": "pubmed_rw150x3c_sonnet_{q}_s2020",  # Lane A: rewriter 3/call, Sonnet, capped
+    "fuse500": "lb_fuse500_{q}_s{s}",                # --fuse-population all --fuse-until 500, Haiku
+    # rw3 with full judgment logs on all 10 (Lane A's original-4 runs kept summary.json only)
+    "rw3_logged": {q: ("lb_rw3_{q}_s{s}" if q in QUESTIONS[:4] else "pubmed_rw150x3c_haiku_{q}_s{s}")
+                   for q in QUESTIONS},
 }
 COMPARISONS = (("evo", "rrf"), ("sonnet", "rrf"), ("rw3", "evo"), ("rw1", "evo"),
                ("hist", "evo"), ("hist", "rw3"), ("no_survivors", "evo"), ("d50", "evo"),
@@ -73,8 +77,10 @@ COMPARISONS = (("evo", "rrf"), ("sonnet", "rrf"), ("rw3", "evo"), ("rw1", "evo")
 def runs_of(arm, q):
     """{seed or None: run id} for one arm and question ({} if the arm has none)."""
     spec = ARMS[arm]
-    if isinstance(spec, dict):
-        return {None: spec[q]} if q in spec else {}
+    if isinstance(spec, dict):            # per-question run id or template
+        if q not in spec:
+            return {}
+        spec = spec[q]
     if "{s}" not in spec:
         return {None: spec.format(q=q)}
     return {s: spec.format(q=q, s=s) for s in SEEDS}
