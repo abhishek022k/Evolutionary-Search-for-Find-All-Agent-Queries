@@ -519,6 +519,45 @@ def main():
         shutil.rmtree(tmp12, ignore_errors=True)
     ok &= check("fuse_until: fused below the limit, each query's own top at or past it",
                 until[100] == ids and until[0] == {F[2], F[4], F[6]}, str(until))
+    second = {}
+    for mode in ("all", "archive"):   # gen 0 runs a; gen 1 runs only c
+        tmp13 = fresh_dir()
+        _e, labels, cfg, _ = make_setup(depth=1)
+        cfg["fuse_population"] = mode
+        run = EvolutionRun(Scripted(), labels, F, cfg, StubBreeder(seed=1), tmp13, 100,
+                           "test question", seed=7, verbose=False)
+        run.run_population([Query("a", "bm25", "a", 0, "gen0")], 0, {})
+        res = run.run_population([Query("c", "exact", "c", 1, "bred")], 1, {})
+        second[mode] = ({f for f in F[:8] if run.ledger.judgment(f)},
+                        {q: r["judgments_spent"] for q, r in res.items()})
+        run.finish()
+        shutil.rmtree(tmp13, ignore_errors=True)
+    ok &= check("archive: a retired query still votes (F1, ranked by a and c, beats c's own F6)",
+                second["all"][0] == {F[2], F[6]} and second["archive"][0] == {F[2], F[1]},
+                str(second))
+    ok &= check("archive: the judgment is credited to the archived query that ranked it best",
+                second["archive"][1] == {"c": 0, "a": 1}, str(second["archive"][1]))
+    # Multi-chunk filings (SEC): fuse on each filing's POSITION among filings, as
+    # baseline.py's RRF does, not on its best chunk's rank. F2 sits behind 5 chunks of F1
+    # in "a" (chunk rank 6, position 2); F5 has no duplicate chunks ahead of it.
+    chunks = {"a": [F[1]] * 5 + [F[2]], "b": [F[3], F[4], F[2]],
+              "c": [F[6], F[5]], "d": [F[7], F[0], F[8], F[5]]}
+
+    class MultiChunk(FakeEngine):
+        def search(self, branch, query, k=None):
+            return [(f"{f}-{r}", f, r) for r, f in enumerate(chunks[query], 1)]
+
+    tmp14 = fresh_dir()
+    _e, labels, cfg, _ = make_setup(depth=1)
+    cfg["fuse_population"] = "all"
+    run = EvolutionRun(MultiChunk(), labels, F, cfg, StubBreeder(seed=1), tmp14, 100,
+                       "test question", seed=7, verbose=False)
+    run.run_population([Query(q, "bm25", q, 0, "gen0") for q in chunks], 0, {})
+    run.finish()
+    first = json.loads(open(os.path.join(tmp14, "judgments.jsonl")).readline())["filing_id"]
+    shutil.rmtree(tmp14, ignore_errors=True)
+    ok &= check("fused: filings fuse on position among filings, not best-chunk rank",
+                first == F[2], f"first judged {first}")
 
     for path in (tmp, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, tmp8, tmp9):
         shutil.rmtree(path, ignore_errors=True)

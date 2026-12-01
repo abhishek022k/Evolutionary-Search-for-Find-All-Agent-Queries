@@ -96,7 +96,7 @@ def main():
                    help="Judge each bred query this deep (default: judge_depth); gen0 keeps judge_depth.")
     p.add_argument("--history-in-prompt", action="store_true",
                    help="Component: show the breeder every query run with its yield, and yield by branch.")
-    p.add_argument("--fuse-population", choices=["gen0", "all"],
+    p.add_argument("--fuse-population", choices=["gen0", "all", "archive"],
                    help="Component: judge the population's RRF consensus, not each query's top.")
     p.add_argument("--coverage-map", action="store_true",
                    help="Component: the breeder keeps a sub-topic map and tags each query; "

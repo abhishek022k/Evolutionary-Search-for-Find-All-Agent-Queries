@@ -330,6 +330,10 @@ def main():
                    help="Writer calls allowed (match evolution's); after that the best past "
                         "query is replayed with no LLM call.")
     p.add_argument("--stub", action="store_true", help="Deterministic writer, no API calls.")
+    p.add_argument("--fuse-population", choices=["gen0", "all"],
+                   help="Judge each round's RRF consensus (evolve.py's fused allocation).")
+    p.add_argument("--fuse-until", type=int,
+                   help="With --fuse-population: fuse only until this many judgments are spent.")
     p.add_argument("--run-id")
     args = p.parse_args()
 
@@ -342,6 +346,12 @@ def main():
         cfg["breeder_model"] = args.breeder_model
     if args.amplify_cap is not None:
         cfg["amplify_cap"] = args.amplify_cap
+    if args.fuse_population:
+        cfg["fuse_population"] = args.fuse_population
+    if args.fuse_until is not None:
+        if not args.fuse_population:
+            p.error("--fuse-until needs --fuse-population")
+        cfg["fuse_until"] = args.fuse_until
     labels_path = args.labels or cfg["labels_path"]
     question = args.question or cfg["question_id"]
     budget = args.budget if args.budget is not None else cfg["judgment_budget"]

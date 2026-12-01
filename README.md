@@ -25,7 +25,10 @@ the same judgment budget?
 on PubMed, iterating beats static RRF fusion by 11 recall points at 4,000 judgments
 (+10.9 [+7.4, +14.6], 10 questions, all 30 question-seed pairs, p = 0.002). At equal LLM calls a single LLM rewriter beats evolution by 2.1 points
 ([+0.8, +3.5], 10 questions, p = 0.004); showing the breeder its query history does not
-close that gap.
+close that gap. The best PubMed system is that rewriter with a fused opening (+1.7 over
+evolution at 4,000, p = 0.002). On SEC, where generation 0 already reaches 98% of the
+answers, fused allocation helps at every budget and the rewriter has no edge: how much
+of the answer set the first queries reach, not answer density, decides which tool pays.
 
 ## Layout
 

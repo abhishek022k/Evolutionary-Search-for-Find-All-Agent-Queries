@@ -134,6 +134,7 @@ class EvolutionRun:
         # dedup_queries: every (branch, query) ever run or offered, so none runs twice.
         self.dedup = bool(cfg.get("dedup_queries"))
         self._tried = {}
+        self._archive = {}            # fuse_population=archive: query_id -> (Query, hits)
         self.children_rejected = Counter()
         # history_in_prompt: every query run, with its yield summed over generations.
         self.history = bool(cfg.get("history_in_prompt"))
@@ -219,7 +220,7 @@ class EvolutionRun:
         # fusion wins the opening and loses the end (RESULTS_endterm_stage1.md).
         if self.judge.used >= self.cfg.get("fuse_until", math.inf):
             mode = None
-        if mode == "all" or (mode == "gen0" and generation == 0):
+        if mode in ("all", "archive") or (mode == "gen0" and generation == 0):
             return self._run_fused(population, generation, results)
         depth = self.cfg["judge_depth"]
         # allocate_judgments: every query first judges a small batch, then the rest of
@@ -264,7 +265,7 @@ class EvolutionRun:
         return hits, result
 
     def _run_fused(self, population, generation, results):
-        """fuse_population ("gen0" or "all"): judge the population's consensus.
+        """fuse_population ("gen0", "all" or "archive"): judge the population's consensus.
 
         Ported from scripts/trqa/trqa_loop.py, TRQA's one significant win (+0.074 at
         k=100, p=0.0034). The default lets each query judge its own top judge_depth,
@@ -280,10 +281,27 @@ class EvolutionRun:
         for query in population:
             hits, _result = self._search(query, generation, results, depth)
             all_hits[query.query_id] = hits
-            for filing_id, rank in first_rank_per_filing(hits).items():
+            if self.cfg.get("fuse_population") == "archive":
+                self._archive[query.query_id] = (query, hits)
+        # archive: every query ever run keeps its vote, from its cached hits (no re-search).
+        # It can be credited a find, but only the live population breeds or survives.
+        for query_id, (query, hits) in self._archive.items():
+            if query_id not in all_hits:
+                results[query_id] = {**dict.fromkeys(("judgments_spent", "new_found", "examined",
+                                                      "rediscovered"), 0),
+                                     "query_id": query_id, "branch": query.branch,
+                                     "query": query.text, "generation": generation,
+                                     "origin": query.origin, "parents": query.parents,
+                                     "found_ids": [], "hits": len(hits), "archived": True,
+                                     "filings_reached": len(first_rank_per_filing(hits))}
+                all_hits[query_id] = hits
+        for query_id, hits in all_hits.items():
+            # Position among filings, as baseline.py's RRF; differs from chunk rank when a
+            # filing has several chunks (SEC), identical when it has one (PubMed).
+            for rank, filing_id in enumerate(first_rank_per_filing(hits), start=1):
                 score[filing_id] += 1.0 / (RRF_K + rank)
                 if rank < best.get(filing_id, math.inf):
-                    best[filing_id], owner[filing_id] = rank, query.query_id
+                    best[filing_id], owner[filing_id] = rank, query_id
         fused = [f for f in sorted(score, key=lambda f: (-score[f], f))
                  if self.ledger.state(f) not in (FOUND, REJECTED)]
         for filing_id in fused[:depth * len(population)]:

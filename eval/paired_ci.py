@@ -60,7 +60,8 @@ ARMS = {
     "raw": "pubmed_raw_haiku_{q}_s{s}",              # Lane A T2: --fitness-mode raw
     "p12": "pubmed_p12_haiku_{q}_s{s}",              # Lane A T2: --population-size 12
     "sonnet_rw3": "pubmed_rw150x3c_sonnet_{q}_s2020",  # Lane A: rewriter 3/call, Sonnet, capped
-    "fuse500": "lb_fuse500_{q}_s{s}",                # --fuse-population all --fuse-until 500, Haiku
+    "fuse500": "lb_fuse500_{q}_s{s}",
+    "rw3fuse500": "lb_rw3fuse500_{q}_s{s}",          # rw3 + --fuse-population all --fuse-until 500                # --fuse-population all --fuse-until 500, Haiku
     # rw3 with full judgment logs on all 10 (Lane A's original-4 runs kept summary.json only)
     "rw3_logged": {q: ("lb_rw3_{q}_s{s}" if q in QUESTIONS[:4] else "pubmed_rw150x3c_haiku_{q}_s{s}")
                    for q in QUESTIONS},
