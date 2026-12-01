@@ -1,0 +1,8 @@
+[
+  {"query_id": "q1", "branch": "bm25", "query": "patient adherence to prescribed medication"},
+  {"query_id": "q2", "branch": "bm25", "query": "compliance with treatment and follow-up appointments"},
+  {"query_id": "q3", "branch": "embedding", "query": "extent to which patients follow prescribed treatment"},
+  {"query_id": "q4", "branch": "embedding", "query": "we assessed medication adherence among patients"},
+  {"query_id": "q5", "branch": "exact", "query": "adherence"},
+  {"query_id": "q6", "branch": "exact", "query": "compliance"}
+]

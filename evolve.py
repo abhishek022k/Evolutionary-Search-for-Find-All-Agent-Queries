@@ -25,7 +25,7 @@ from collections import Counter
 import numpy
 
 from judge import BudgetExhausted, Judge
-from ledger import Ledger, first_rank_per_filing, FOUND
+from ledger import Ledger, first_rank_per_filing, FOUND, REJECTED
 
 STOPWORDS = set("""
 a all also an and any are as at be been being both business businesses but by can companies
@@ -38,6 +38,8 @@ where which who whom why will with would year years you your
 
 # A hyphen or apostrophe must be followed by more letters, so "covid-" tokenizes as
 # "covid". Trailing punctuation inside a phrase makes exact-match queries miss.
+RRF_K = 60   # as in baseline.py, which evolve cannot import (it loads the index)
+
 TOKEN = re.compile(r"[a-z]+(?:['\-][a-z]+)*")
 
 
@@ -136,6 +138,21 @@ class EvolutionRun:
         # history_in_prompt: every query run, with its yield summed over generations.
         self.history = bool(cfg.get("history_in_prompt"))
         self._history = {}
+        # coverage_map: the breeder keeps a list of the question's sub-topics and tags
+        # each query with one; the prompt shows what each sub-topic's queries found.
+        self.coverage = bool(cfg.get("coverage_map"))
+        self._facets = {}             # lower-cased name -> name, in the breeder's order
+        self._facet_of = {}           # query_id -> lower-cased facet
+        self._facet_stats = {}        # lower-cased facet -> [queries, new_found, spent]
+        # rethink_on_stall: when fresh queries' yield falls below stall_ratio of what
+        # fresh queries found earlier in the run, the next prompt asks for a diagnosis
+        # and new angles. stall_window generations, then a cooldown of the same length.
+        self.rethink = bool(cfg.get("rethink_on_stall"))
+        self._fresh_yield = []        # (generation, new_found, spent) of first runs
+        self._last_rethink = None
+        self.rethinks = 0
+        self._notes_log = (open(os.path.join(log_dir, "breeder_notes.jsonl"), "x")
+                           if self.coverage or self.rethink else None)
         self._first_batches = []      # (generation, new_found, spent) of each new query's first run
         self._query_log = open(os.path.join(log_dir, "queries.jsonl"), "x")
         self._generation_log = open(os.path.join(log_dir, "generations.jsonl"), "x")
@@ -197,6 +214,9 @@ class EvolutionRun:
         Fills `results` in place, so a BudgetExhausted part-way through still leaves
         the caller with everything spent up to that point.
         """
+        mode = self.cfg.get("fuse_population")
+        if mode == "all" or (mode == "gen0" and generation == 0):
+            return self._run_fused(population, generation, results)
         depth = self.cfg["judge_depth"]
         # allocate_judgments: every query first judges a small batch, then the rest of
         # the generation's allowance goes where it is working (_allocate).
@@ -210,27 +230,65 @@ class EvolutionRun:
         for query in order:
             # bred_depth: how deep a bred query is judged; gen0 keeps judge_depth.
             q_depth = self.cfg.get("bred_depth", depth) if query.origin == "bred" else depth
-            result = {"query_id": query.query_id, "branch": query.branch,
-                      "query": query.text, "generation": generation,
-                      "origin": query.origin, "parents": query.parents,
-                      "judgments_spent": 0, "new_found": 0, "found_ids": [],
-                      "hits": 0, "filings_reached": 0, "examined": 0, "rediscovered": 0}
-            results[query.query_id] = result
-            hits = self.engine.search(query.branch, query.text, self.cfg["search_k"])
-            result["hits"] = len(hits)
-            result["filings_reached"] = len(first_rank_per_filing(hits))
+            hits, result = self._search(query, generation, results, q_depth)
             if not hits:
                 continue
-            self._observe(hits, query.query_id, generation)
-            top_all = list(first_rank_per_filing(hits))[:q_depth]
-            result["examined"] = len(top_all)
-            result["rediscovered"] = sum(
-                1 for f in top_all if self.ledger.state(f) == FOUND)
             candidates = self.ledger.top_unjudged(hits, batch if allocate else q_depth)
             self._judge_all(candidates, query.query_id, generation, "search", result)
             live.append((query, hits, result))
         if allocate:
             self._allocate(live, depth * len(population), batch, generation)
+        return results
+
+    def _search(self, query, generation, results, depth):
+        """Run one query and record what it reached. Returns (hits, its result row)."""
+        result = {"query_id": query.query_id, "branch": query.branch,
+                  "query": query.text, "generation": generation,
+                  "origin": query.origin, "parents": query.parents,
+                  "judgments_spent": 0, "new_found": 0, "found_ids": [],
+                  "hits": 0, "filings_reached": 0, "examined": 0, "rediscovered": 0}
+        results[query.query_id] = result
+        hits = self.engine.search(query.branch, query.text, self.cfg["search_k"])
+        result["hits"] = len(hits)
+        result["filings_reached"] = len(first_rank_per_filing(hits))
+        if hits:
+            self._observe(hits, query.query_id, generation)
+            top_all = list(first_rank_per_filing(hits))[:depth]
+            result["examined"] = len(top_all)
+            result["rediscovered"] = sum(
+                1 for f in top_all if self.ledger.state(f) == FOUND)
+        return hits, result
+
+    def _run_fused(self, population, generation, results):
+        """fuse_population ("gen0" or "all"): judge the population's consensus.
+
+        Ported from scripts/trqa/trqa_loop.py, TRQA's one significant win (+0.074 at
+        k=100, p=0.0034). The default lets each query judge its own top judge_depth,
+        so a filing four queries rank highly gets no more priority than one a single
+        query likes. Here every query's filing ranking is fused with RRF and the top
+        unjudged filings of the fused list are judged, in the same total allowance
+        (judge_depth x population; bred_depth and allocate_judgments do not apply).
+        Each judgment is credited to the query that ranked that filing best, so
+        novelty fitness and per-branch elites work unchanged.
+        """
+        depth = self.cfg["judge_depth"]
+        score, owner, best, all_hits = Counter(), {}, {}, {}
+        for query in population:
+            hits, _result = self._search(query, generation, results, depth)
+            all_hits[query.query_id] = hits
+            for filing_id, rank in first_rank_per_filing(hits).items():
+                score[filing_id] += 1.0 / (RRF_K + rank)
+                if rank < best.get(filing_id, math.inf):
+                    best[filing_id], owner[filing_id] = rank, query.query_id
+        fused = [f for f in sorted(score, key=lambda f: (-score[f], f))
+                 if self.ledger.state(f) not in (FOUND, REJECTED)]
+        for filing_id in fused[:depth * len(population)]:
+            self._judge_all([filing_id], owner[filing_id], generation, "search",
+                            results[owner[filing_id]])
+        # A query can be credited nothing while still voting with unjudged results;
+        # select_elites must not cull it as exhausted (84 of 144 slots, stub check).
+        for query_id, hits in all_hits.items():
+            results[query_id]["unjudged_left"] = bool(self.ledger.top_unjudged(hits, 1))
         return results
 
     def _allocate(self, live, allowance, batch, generation):
@@ -481,7 +539,8 @@ class EvolutionRun:
             # tiebreak and hold the slot forever. Drop it and let the breeder have the
             # slot instead: run() sizes the next batch from how many elites survive.
             live = [q for q in by_branch[branch]
-                    if results[q.query_id]["judgments_spent"] > 0]
+                    if results[q.query_id]["judgments_spent"] > 0
+                    or results[q.query_id].get("unjudged_left")]
             ranked = sorted(
                 live,
                 key=lambda q: (-self.fitness(results[q.query_id]),
@@ -553,7 +612,76 @@ class EvolutionRun:
                 found, spent = context["branch_yield"].get(h["branch"], (0, 0))
                 context["branch_yield"][h["branch"]] = (found + h["new_found"],
                                                         spent + h["judgments_spent"])
+        if self.coverage:
+            context["coverage"] = [
+                {"facet": name, "queries": self._facet_stats.get(key, [0, 0, 0])[0],
+                 "new_found": self._facet_stats.get(key, [0, 0, 0])[1],
+                 "judgments_spent": self._facet_stats.get(key, [0, 0, 0])[2]}
+                for key, name in self._facets.items()]
         return context
+
+    # -- coverage_map and rethink_on_stall -----------------------------------
+
+    def _tally_facets(self, population, results):
+        """Add this generation's search results to the sub-topic of each query.
+        A query counts once toward its sub-topic's query total, on its first run."""
+        for q in population:
+            key = self._facet_of.get(q.query_id)
+            r = results.get(q.query_id)
+            if key is None or r is None:
+                continue
+            r["facet"] = self._facets.get(key, key)
+            stats = self._facet_stats.setdefault(key, [0, 0, 0])
+            stats[0] += q.born == r["generation"]
+            stats[1] += r["new_found"]
+            stats[2] += r["judgments_spent"]
+
+    def _record_fresh(self, population, results, generation):
+        for q in population:
+            r = results.get(q.query_id)
+            if q.origin == "bred" and q.born == generation and r and r["judgments_spent"]:
+                self._fresh_yield.append((generation, r["new_found"], r["judgments_spent"]))
+
+    def stall(self, generation):
+        """None, or the numbers the stall note shows. Fresh queries are bred queries on
+        their first run: their yield is what a newly written query is worth now, which
+        is the closest thing we have to the paper's novelty signal."""
+        window = self.cfg.get("stall_window", 2)
+        ratio = self.cfg.get("stall_ratio", 0.5)
+        if self._last_rethink is not None and generation - self._last_rethink < window + 1:
+            return None
+        gens = sorted({g for g, _, _ in self._fresh_yield})
+        if len(gens) < 2 * window:
+            return None
+        recent = [b for b in self._fresh_yield if b[0] in gens[-window:]]
+        earlier = [b for b in self._fresh_yield if b[0] not in gens[-window:]]
+        r = 100 * sum(b[1] for b in recent) / sum(b[2] for b in recent)
+        e = 100 * sum(b[1] for b in earlier) / sum(b[2] for b in earlier)
+        if r >= ratio * e:
+            return None
+        return {"window": window, "recent": r, "earlier": e}
+
+    def _take_notes(self, generation, context, children, first_id):
+        """After breeding: adopt the breeder's updated map, tag the children, log both."""
+        notes = getattr(self.breeder, "last_notes", None) or {}
+        if self.coverage:
+            for name in notes.get("facets") or []:
+                name = " ".join(str(name).split())[:120]
+                if name:
+                    self._facets.setdefault(name.lower(), name)
+            for i, child in enumerate(children):
+                name = " ".join((child.get("facet") or "").split())[:120]
+                if name:
+                    self._facets.setdefault(name.lower(), name)
+                    self._facet_of[f"g{generation + 1}q{first_id + i}"] = name.lower()
+        row = {"generation": generation, "stall": context.get("stall"),
+               "diagnosis": notes.get("diagnosis"),
+               "children": [{"query": c["query"], "branch": c["branch"],
+                             "facet": c.get("facet")} for c in children]}
+        if self.coverage:
+            row["facets"] = list(self._facets.values())
+        self._notes_log.write(json.dumps(row) + "\n")
+        self._notes_log.flush()
 
     def _fresh_children(self, context, n):
         """dedup_queries: ask for twice as many children as there are slots, and give a
@@ -603,6 +731,10 @@ class EvolutionRun:
             except BudgetExhausted:
                 self.exhausted = True
             found_now = self.found_in(results) + amp["found_ids"]
+            if self.coverage:
+                self._tally_facets(population, results)
+            if self.rethink:
+                self._record_fresh(population, results, generation)
 
             for result in results.values():
                 if self.history:
@@ -653,12 +785,22 @@ class EvolutionRun:
 
             n_new = size - len(elites)
             context = self.build_context(elites, dropped, results, found_now)
+            if self.rethink and n_new:
+                context["stall"] = self.stall(generation)
+                if context["stall"]:
+                    self._last_rethink = generation
+                    self.rethinks += 1
+                    s = context["stall"]
+                    self._say(f"  stall: fresh queries {s['recent']:.1f}/100 vs "
+                              f"{s['earlier']:.1f}/100 earlier -> rethink prompt")
             if self.dedup:
                 children = self._fresh_children(context, n_new)
             else:
                 children = self.breeder.breed(context, n_new) if n_new else []
                 if len(children) < n_new:  # keep the population size stable
                     children += self._filler().breed(context, n_new - len(children))
+            if self._notes_log and n_new:
+                self._take_notes(generation, context, children[:n_new], counter + 1)
             new_queries = []
             for child in children[:n_new]:
                 counter += 1
@@ -681,4 +823,6 @@ class EvolutionRun:
         self.ledger.close()
         self._query_log.close()
         self._generation_log.close()
+        if self._notes_log:
+            self._notes_log.close()
 

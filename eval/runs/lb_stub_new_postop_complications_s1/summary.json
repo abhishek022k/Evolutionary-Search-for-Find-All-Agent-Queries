@@ -1,0 +1,21 @@
+{
+  "generations": 40,
+  "judgments_used": 3745,
+  "found": 1290,
+  "relevant_in_scope": 2037,
+  "recall": 0.6332842415316642,
+  "ledger": {
+    "found": 1290,
+    "rejected": 2455,
+    "seen_unjudged": 6443,
+    "untouched": 62109
+  },
+  "breeding_cost": {
+    "calls": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "dollars": 0.0,
+    "unpriced_calls": 0
+  },
+  "breeder_fallbacks": 0
+}

@@ -3,6 +3,29 @@
 Raw outputs behind Stage 1 numbers in `endterm_plan.md`, recorded so nobody re-runs
 them to find out what they said.
 
+> **What the PubMed results support (read this before quoting a number).** Intervals
+> from `eval/paired_ci.py`, last section.
+>
+> 1. **Iterating beats static fusion.** Evolution +11.2 recall points over RRF at 4,000
+>    [+7.0, +15.2], ahead on all 12 question-seed pairs; Sonnet +13.7 [+10.4, +16.9].
+>    **Over all 10 questions** (Haiku, 3 seeds): +10.9 [+7.4, +14.6], 30/30 pairs ahead,
+>    sign-flip p = 0.002, the smallest 10 questions allow (last section).
+> 2. **A single rewriter beats evolution at equal LLM calls.** The 3-per-call rewriter
+>    is +2.1 [+0.3, +3.9] on the original 4 and **+2.1 [+0.8, +3.5] over all 10
+>    questions** (23/30 pairs, 9 of 10 questions, sign-flip p = 0.004). Removing
+>    survivors ties evolution; judging fresh queries deeper loses.
+> 3. **History in the breeder prompt does not close the gap.** On the original 4 it
+>    seemed to tie the rewriter (−0.2 [−1.6, +1.5]); over all 10 it is behind it,
+>    −1.4 [−2.9, −0.1] (p = 0.045), and adds only +0.7 [−0.6, +1.9] to the default loop
+>    (p = 0.27). On Sonnet it does nothing.
+>
+> So the +13.7 headline measures *iterating vs. not*, the plan's "of course iterating
+> beats not iterating". It is not evidence for evolution over an adaptive baseline;
+> lead the report with 1-3, the paper the plan calls "when population search helps and
+> when a single rewriting agent suffices". With 4 questions no comparison can reach
+> p < 0.05 at the question level (sign-flip floor 0.125); comparisons over all 10 can
+> (floor 0.002). Report intervals either way.
+
 ---
 
 ## Lane B — where the embedding's misses sit
@@ -115,6 +138,49 @@ amplify is not logged, so metadata's own finds per 100 are not separable yet.
 
 Reproduce: `python run_evolution.py --config collections/pubmed/config.json --question
 <q> --gen0 collections/pubmed/gen0_<q>.json --stub [--metadata-amplify]`.
+
+### Follow-up: 3 seeds, and how close the visible tags are to the key (2026-11-29, free)
+
+**Hiding the question's own key does not hide the answer.** Precision of the visible
+MeSH tags (at least 30 abstracts) with each question's own key removed:
+
+| question | base rate | most predictive visible tags |
+|---|---:|---|
+| water_pollutants | 0.83% | Estuaries 51% (35), Geologic Sediments 50% (147), Water Purification 47% (191) |
+| susceptibility_testing | 0.82% | Fluconazole 63% (30), beta-Lactamases 57% (115), Cephalosporins 52% (42) |
+| antibacterials | 2.55% | Tuberculosis, Multidrug-Resistant 89% (44), Drug Resistance, Bacterial 77% (211), **Microbial Sensitivity Tests 70% (574)** |
+| combination_chemo | 0.62% | Vincristine 67% (30), Carboplatin 60% (40), Oxaliplatin 57% (37) |
+
+These tags are 50-100x the base rate. Some are another question's key: "Microbial
+Sensitivity Tests" *is* `susceptibility_testing`'s key, and Cephalosporins sits in
+`antibacterials`'.
+
+**Test.** Seeds 1-3 × 4 questions × 3 arms, stub breeder, budget 4,000, run ids
+`lb_meta_{off,own,all4}_<q>_s<seed>`: off; on with the own key hidden (the default);
+on with all four questions' keys hidden (253 descriptors). 36 runs, $0.
+`eval/paired_ci.py`, recall points:
+
+| A minus B | budget | mean | 95% CI | A ahead | water / suscept. / antibact. / combo |
+|---|---:|---:|---|---:|---|
+| own − off | 1,000 | +0.1 | [−0.8, +1.2] | 7/12 | −0.9 / +1.7 / −0.2 / −0.1 |
+| own − off | 2,000 | +0.6 | [−0.5, +1.6] | 10/12 | −0.8 / +1.9 / +0.9 / +0.6 |
+| own − off | 4,000 | +1.7 | [+0.4, +3.3] | 11/12 | +0.6 / +4.2 / +0.7 / +1.2 |
+| all4 − off | 4,000 | +1.2 | [+0.3, +2.4] | 10/12 | +0.6 / +2.9 / +0.3 / +1.0 |
+| all4 − own | 4,000 | −0.4 | [−1.2, −0.0] | 1/12 | +0.0 / −1.2 / −0.4 / −0.1 |
+
+1. **Metadata amplify is worth about 1-2 points at 4,000 and nothing before 2,000.**
+   The one-seed "+0.7 to +5.4" above was the top of that range.
+2. **About a quarter of the gain came from other questions' keys.** Hiding them costs
+   0.4 points, nearly all on `susceptibility_testing` (−1.2), where the hidden tags are
+   antibacterial drug names. On `water_pollutants` and `combination_chemo` the extra
+   hiding changes nothing, because no other key is near them.
+3. **What is left still leans on near-key tags** (the table): MeSH tags are assigned
+   by the same indexer who assigned the key, so treat +1.2 as an upper bound on what
+   metadata from an independent source would give. Report it that way.
+
+Reproduce: write `{q: <union of all values in mesh_hidden.json>}` to a file, point a
+copy of the config's `metadata_hidden_path` at it, and run the `own` command with that
+`--config`.
 
 ---
 
@@ -395,6 +461,9 @@ Recall %:
    1.4-2.5 points ahead from 1,000 to 3,000.
 3. Caveat: one seed per question. The stub's seed spread was 1-4 points, well below
    these gaps.
+4. **Superseded as a method claim (2026-11-29).** This is evolution vs. *static* RRF.
+   Against the adaptive rewriter at equal calls (Lane A, Haiku, 3 seeds) evolution is
+   2.1 points *behind* [+0.3, +3.9]; see the box at the top and the CI section.
 
 ## Stage 2 Phase A — would stratified immigrants pay on PubMed? No (free replay)
 
@@ -633,3 +702,343 @@ Splitting the budget loses 6-9 points on every question: the late judgments of o
 run are worth more than the early judgments of a second. (Separate runs re-judge some of
 the same abstracts, which a shared-ledger island model would not; that cannot close a
 gap this size.)
+
+---
+
+## Confidence intervals for the PubMed comparisons (free)
+
+Run 2026-11-29 with `eval/paired_ci.py`, from the committed logs. Every comparison
+above was decided from seed min-max ranges; this puts a 95% interval on each. Pairs
+are matched by question and seed. The CI resamples questions, then seeds within each
+question. `p` is an exact sign-flip test over the 4 per-question means: **with 4
+questions the smallest two-sided p possible is 0.125**, so no PubMed comparison can be
+called significant at the question level, however large it is. Lane A arms (`evo`,
+`rw1`, `rw3`) have per-seed recall only at 4,000 (`summary.json`), so their rows are
+4,000 only. `sonnet` is one seed per question, so its interval holds question
+variance only, not seed variance.
+
+| A minus B | budget | mean (points) | 95% CI | p (sign-flip, 4 q) | A ahead | per question: water / suscept. / antibact. / combo |
+|---|---:|---:|---|---:|---:|---|
+| evo − rrf | 4,000 | +11.2 | [+7.0, +15.2] | 0.125 | 12/12 | +16.8 / +10.0 / +12.5 / +5.3 |
+| sonnet − rrf | 1,000 | +10.5 | [+6.3, +14.4] | 0.125 | 4/4 | +14.2 / +9.6 / +3.7 / +14.6 |
+| sonnet − rrf | 2,000 | +14.5 | [+10.8, +18.5] | 0.125 | 4/4 | +20.3 / +15.4 / +9.2 / +13.1 |
+| sonnet − rrf | 4,000 | +13.7 | [+10.4, +16.9] | 0.125 | 4/4 | +17.8 / +16.0 / +10.4 / +10.4 |
+| rw3 − evo | 4,000 | +2.1 | [+0.3, +3.9] | 0.125 | 9/12 | +1.2 / +4.6 / +0.5 / +2.1 |
+| rw1 − evo | 4,000 | -2.2 | [-5.5, +0.7] | 0.500 | 4/12 | -7.0 / +0.8 / -2.5 / +0.0 |
+| hist − evo | 4,000 | +2.0 | [-0.1, +4.0] | 0.250 | 8/12 | -0.4 / +4.8 / +1.3 / +2.1 |
+| hist − rw3 | 4,000 | -0.2 | [-1.6, +1.5] | 0.875 | 5/12 | -1.6 / +0.2 / +0.8 / -0.1 |
+| no_survivors − evo | 4,000 | +0.1 | [-2.0, +2.3] | 0.875 | 6/12 | -1.6 / +2.1 / -1.9 / +1.7 |
+| d50 − evo | 4,000 | -2.6 | [-5.7, -0.2] | 0.125 | 2/12 | -1.9 / -0.1 / -7.3 / -1.0 |
+| sonnet_hist − sonnet | 1,000 | -0.8 | [-2.9, +1.1] | 0.625 | 1/4 | -0.7 / +1.7 / -0.5 / -3.8 |
+| sonnet_hist − sonnet | 2,000 | -0.4 | [-2.5, +1.9] | 1.000 | 2/4 | +0.2 / +3.2 / -2.8 / -2.2 |
+| sonnet_hist − sonnet | 4,000 | +0.3 | [-0.3, +1.0] | 0.750 | 2/4 | +0.0 / -0.5 / +1.3 / +0.2 |
+
+1. **Iterating beats static fusion, by a margin no seed or question flips.** Evolution
+   over RRF: +11.2 [+7.0, +15.2], ahead on all 12 pairs; Sonnet: +13.7 [+10.4, +16.9].
+2. **The rewriter's lead over evolution is real but small:** 3 per call, +2.1
+   [+0.3, +3.9]. The 1-per-call rewriter is not ahead (−2.2 [−5.5, +0.7]).
+3. **History in the prompt closes that gap, and nothing else does:** history vs
+   rewriter −0.2 [−1.6, +1.5]; history vs evolution +2.0 [−0.1, +4.0], which touches
+   zero. No survivors ties (+0.1 [−2.0, +2.3]); 50-deep is worse (−2.6 [−5.7, −0.2]).
+4. **History does nothing for Sonnet** at any budget (+0.3 [−0.3, +1.0] at 4,000).
+
+Reproduce: `find eval/runs -name '*.jsonl.xz' -exec xz -dk {} +`, then
+`.venv/bin/python eval/paired_ci.py` (or `paired_ci.py <armA> <armB>`).
+
+---
+
+## Fused judgment allocation on PubMed — stub cannot judge it (free)
+
+Run 2026-11-29. TRQA's one significant win (`fuse_population`, +0.074 at k=100,
+p=0.0034) ported to the shared loop as `--fuse-population {gen0,all}`, off by default
+(the default loop still reproduces `lb_meta_off_water_pollutants_s1` byte for byte).
+Each generation, fuse every query's ranking with RRF and judge the consensus in the
+same allowance; each judgment is credited to the query that ranked it best. Stub
+breeder, seeds 1-3, 4 questions, budget 4,000, run ids `lb_fuse_{all,gen0}_<q>_s<seed>`,
+control `lb_meta_off_*`. 24 runs, $0. `eval/paired_ci.py`, recall points:
+
+| A minus B | 250 | 500 | 1,000 | 2,000 | 4,000 |
+|---|---:|---:|---:|---:|---:|
+| fuse all − off | +1.1 [+0.8, +1.4] | +0.9 [−0.1, +2.0] | −2.2 [−5.7, +0.0] | −6.5 [−12.3, −0.8] | −8.1 [−18.5, +2.2] |
+| fuse gen0 − off | +0.6 [+0.3, +0.8] | +0.4 [−0.2, +0.8] | −1.6 [−3.4, +0.1] | −1.2 [−2.4, −0.4] | +1.1 [−0.4, +2.6] |
+
+At 4,000, fuse all per question: water −14.5, susceptibility −22.1, antibacterials +3.3,
+combination +1.0.
+
+1. **The early gain is real and small.** Fusing generation 0 is ahead on all 12 pairs
+   at 250 (+0.6; +1.1 fusing every generation), the low-budget gap TRQA closed. It is
+   gone by 1,000.
+2. **Fusing every generation collapses on two questions, and the stub is why it cannot
+   be judged here.** The stub breeds by rotating a parent's words, and BM25 ignores word
+   order, so a stub child often returns its parent's exact ranking. Fusion rewards
+   agreement, so these copies vote their own ranking to the top: in
+   `susceptibility_testing` s1 only 28 of 150 query slots were distinct queries (control
+   42 of 158), and amplify judged 350 against 650. A real breeder does not write copies.
+3. **A real weakness the stub exposed: credit starvation.** A query is credited only for
+   filings it ranked best, so 84 of 144 bred slots were credited 0 judgments (control
+   22 of 152). `select_elites` drops any query that spent 0 as exhausted, though these
+   still had unjudged results. Under fusion "exhausted" should mean "nothing unjudged
+   left", not "credited nothing". TRQA's port has the same rule.
+4. **The `antibacterials` +3.3 at 4,000 is the stub stall, not fusion.** The control
+   runs stall at ~2,960 judgments and carry recall forward; the fused runs reach
+   4,000. At 2,000, where both are running, it is +1.1.
+
+**Next, if anything:** fix the credit rule (free), then a Haiku check of `gen0` and `all`
+against `pubmed_evo_haiku` (12-24 runs, $0.30-0.60, needs approval). Expect a small
+early gain at most: PubMed's dense answer sets reward fresh queries over consensus,
+which is why Arnav's breadth result did not transfer to TRQA either.
+
+### Haiku check, with the credit fix — fusion buys the opening and pays for it later
+
+Run 2026-11-29, approved by Sid. First the credit fix: under fusion a query credited no
+judgments but with unjudged results left keeps its branch slot (`unjudged_left`; the
+default loop is unaffected). Then Haiku 5.5, seeds 1-3, 4 questions, budget 4,000:
+`--fuse-population all` against a fresh default-loop control with full curves (Lane A's
+`pubmed_evo_haiku` runs have per-seed recall only at 4,000). Run ids
+`lb_haiku_{fuse_all,ctl}_<q>_s<seed>`. 24 runs, **$0.510**, 0 breeder fallbacks.
+The control replicates Lane A's evolution: −0.2 [−1.6, +1.3] at 4,000.
+
+| A minus B | 250 | 500 | 1,000 | 2,000 | 4,000 |
+|---|---:|---:|---:|---:|---:|
+| fused − control | **+2.0** [+1.0, +3.1] | +0.2 [−1.1, +1.6] | −0.5 [−2.7, +1.6] | −1.0 [−3.7, +1.1] | **−1.6** [−3.5, −0.0] |
+| control − RRF | −1.2 [−2.0, −0.4] | +0.5 | +4.4 | +9.0 | +11.0 [+7.8, +13.9] |
+| fused − RRF | +0.8 [+0.0, +1.6] | +0.8 | +3.8 | +8.0 | +9.4 [+6.5, +12.9] |
+
+1. **Fusion closes the opening gap, as on TRQA.** At 250 the default loop is 1.2 points
+   *behind* static RRF (2 of 12 pairs ahead); fused, it is 0.8 ahead. +2.0 over the
+   control, 11 of 12 pairs.
+2. **It costs 1.6 points by 4,000**, worst on `antibacterials` (−3.9), the question with
+   the most to find. Judging the consensus spends judgments where queries agree, and on
+   PubMed's dense answer sets the next find is more often where they disagree. It is the
+   same density argument that made Arnav's breadth result fail to transfer to TRQA, run
+   the other way.
+3. **Do not adopt it on PubMed.** If the low-budget regime matters for the report, the
+   untested option is fusing only the opening (say the first 250-500 judgments) and then
+   letting each query judge its own ranking, which is TRQA's front-loaded schedule (J1)
+   in spirit. Note that `--fuse-population gen0` covers only the first ~150 judgments
+   and gained +0.6 at 250 on the stub (its generation 0 does not depend on the breeder).
+
+Reproduce: `run_evolution.py --config collections/pubmed/config.json --question <q>
+--gen0 collections/pubmed/gen0_<q>.json --seed <s> [--fuse-population all]`, then
+`eval/paired_ci.py haiku_fuse haiku_ctl`.
+
+## Branch mix by measured yield — checked from logs, not built (free)
+
+Checked 2026-11-29. The proposal was to let each branch's measured finds per judgment set
+how many bred slots it gets, because `exact` reports about twice the yield of the other
+branches (28.1 vs 62.2 per 100 on the first Sonnet run, and the `branch_yield` line in the
+history prompt). The committed logs say the gap is not a slot shortage. Bred queries
+only, generations split into thirds of each run, `eval/branch_yield.py`:
+
+| runs | branch | bred queries | judgments | early: per 100 / judged per query / judged 0 | mid | late |
+|---|---|---:|---:|---|---|---|
+| `lb_haiku_ctl` (12) | bm25 | 38% | 50% | 28.6 / 25.0 / 0% | 13.0 / 24.4 / 2% | 4.3 / 23.4 / 2% |
+| | embedding | 34% | 45% | 24.4 / 25.0 / 0% | 7.1 / 25.0 / 0% | 5.3 / 25.0 / 0% |
+| | exact | 28% | 5% | 50.2 / 5.7 / 57% | 6.2 / 2.6 / 74% | 5.8 / 2.0 / 85% |
+| `pubmed_hist_haiku` (12) | bm25 | 36% | 46% | 29.8 / 25.0 / 0% | 11.8 / 23.9 / 2% | 5.2 / 24.7 / 0% |
+| | embedding | 33% | 44% | 26.2 / 25.0 / 0% | 9.5 / 25.0 / 0% | 4.5 / 24.8 / 0% |
+| | exact | 31% | 9% | 40.9 / 7.5 / 42% | 18.2 / 4.6 / 56% | 8.6 / 4.4 / 58% |
+| `paid_sonnet_hist` (4) | bm25 | 38% | 48% | 33.3 / 25.0 / 0% | 8.4 / 25.0 / 0% | 4.2 / 24.6 / 0% |
+| | embedding | 35% | 44% | 28.6 / 25.0 / 0% | 9.7 / 25.0 / 0% | 4.4 / 24.7 / 0% |
+| | exact | 27% | 8% | 51.6 / 5.7 / 46% | 19.4 / 6.9 / 51% | 7.2 / 5.7 / 57% |
+
+1. **`exact` already gets its share of slots** (27-31%). It gets 5-9% of the
+   judgments because a literal phrase matches few unjudged abstracts: 2-8 per query,
+   and 42-85% of `exact` queries judge nothing at all.
+2. **Its yield lead is mostly an opening effect.** Early it is 1.5-1.8× bm25. From the
+   middle third it is behind bm25 in the Haiku control (6.2 vs 13.0) and ahead in the
+   history runs (18.2-19.4 vs 8.4-11.8), but on 2-7 judgments per query. The run-wide
+   average is carried by the opening.
+3. **So a yield-driven mix would move slots into `exact`, and most of them would sit
+   empty.** Refilling empty slots is what `--dedup-queries` does, and with Sonnet it cut
+   empty slots from 19 to 1 and 30 to 7 without moving recall (loop-rewrite check above).
+   A query-level Thompson bandit (`--allocate-judgments`) was flat too. Not built.
+4. What the table does show: from the middle third on, every branch yields about 4-10
+   per 100. The limit is which relevant abstracts any query reaches, not how the slots
+   are split.
+
+## Six more PubMed questions — labels, screen, free baselines
+
+Built 2026-11-29 (Lane B). Why: with 4 questions the exact sign-flip test cannot go below
+p = 0.125, so no PubMed comparison can be significant at the question level. With 10 the
+floor is 2/1024.
+
+**How they were picked, in this order.**
+1. Every MeSH descriptor's exploded key (tree + PharmacologicalAction) counted against
+   the corpus, counts only. The scan reproduces the four existing counts exactly.
+   1,089 descriptors fall in 400-2,500 relevant.
+2. Eight chosen by hand for spread: drug classes (two through PA), patient behaviour,
+   health knowledge, pathophysiology, a clinical outcome, diet.
+3. Screen queries (2 bm25 / 3 embedding / 1 exact) written from each scope note and
+   **committed before the screen ran** (`21df379`). The second exact phrase in each
+   gen0 file was drafted at the same time.
+4. `scripts/pubmed/screen.py` (free, 45 s with the cached vectors), budget 2,000. Kept
+   at headroom >= 25%; the existing four are 28-60%.
+
+```
+question                    label    rel   dens  exact   BM25   flat   HNSW   gap  HYBRID  headroom
+antivirals               exploded  1,052 1.46%   23%   40%   45%   45%  +0%    49%      51%
+hypoglycemics            exploded    819 1.13%    9%   55%   64%   64%  +0%    68%      32%
+kinase_inhibitors        exploded    595 0.82%   29%   49%   57%   57%  +0%    61%      39%
+adherence                exploded  1,090 1.51%   19%   28%   41%   41%  +0%    41%      59%
+health_kap               exploded    540 0.75%    3%   59%   50%   50%  +0%    61%      39%
+postop_complications     exploded  2,037 2.82%    9%   38%   39%   39%  +0%    44%      56%
+oxidative_stress         exploded    876 1.21%   67%   71%   50%   50%  -0%    77%      23%   dropped
+supplements              exploded    528 0.73%   44%   76%   53%   53%  +0%    77%      23%   dropped
+```
+
+`oxidative_stress` is nearly solved by its own name (the exact phrase alone finds 67%).
+
+**Nothing existing moved.** `filings.jsonl` hash unchanged (the index stays valid), and the
+four existing label columns, their hidden keys and `mesh.jsonl` are identical. The
+labels file's sha256 changes because it has six more columns, so runs from now on
+record a new `labels_sha256`.
+
+**Key audit — what carries each new answer set** (abstracts per key descriptor, counts
+only). Labels are the exploded key as MeSH defines it, unwidened and unnarrowed, the
+same policy as Stage 0. Where the key reaches past a plain reading of the question, the
+question text in `config.json` says so, as the existing ones do for narrower descriptors:
+
+| question | biggest contributors | note |
+|---|---|---|
+| hypoglycemics | Insulin 449, Hypoglycemic Agents 359, Metformin 93 | insulin's PA is hypoglycemic, so insulin-as-hormone papers count: about half the set |
+| antivirals | Antiviral Agents 344, Anti-HIV 194, Interferon-gamma 149 | interferon-gamma's PA is antiviral; many of those 149 are cytokine immunology |
+| adherence | Patient Satisfaction 361, Acceptance of Health Care 245, Compliance 186, Medication Adherence 137 | the bare descriptor has 7; literal adherence is about 320 of 1,090. A many-facet question, and its 59% headroom partly reflects screen queries written for adherence alone |
+| kinase_inhibitors | Protein Kinase Inhibitors 339, imatinib 53, everolimus 41, p21 39 | endogenous CDK inhibitor proteins (p21/p27/p18) about 68 |
+| postop_complications | Postoperative Complications 1,248, Postoperative Pain 184, Reperfusion Injury 140 | reperfusion injury is often an animal model, not post-surgery |
+| health_kap | the descriptor alone (no children) | clean |
+
+If a reviewer objects to one of these, `hypoglycemics` (Insulin) and `adherence` are the
+ones to defend or drop, and the comparisons can be reported both ways.
+
+**Free baselines, budget 4,000, recall %:**
+
+| question | RRF gen0 | stub, seed 1 |
+|---|---:|---:|
+| antivirals | 52.1 | 63.1 (stalled at 2,638 judgments) |
+| hypoglycemics | 75.1 | 80.7 |
+| kinase_inhibitors | 70.9 | 72.4 |
+| adherence | 51.4 | 51.5 |
+| health_kap | 75.2 | 70.7 |
+| postop_complications | 55.9 | 63.3 |
+
+RRF ends at 51-75% against 57-82% on the original four: the same difficulty, with a
+little more room. `eval/paired_ci.py stub_new rrf`: +3.5 [−0.7, +7.4] at 4,000, 5 of 6
+ahead. `paired_ci.py` now compares each pair over the questions both arms were run on,
+so the existing four-question tables are unchanged.
+
+Reproduce: `build_collection.py`, then `baseline.py --question <q> --gen0
+collections/pubmed/gen0_<q>.json --budget 4000 --run-id cmp_rrf_gen0_<q>` and
+`run_evolution.py --stub ... --seed 1 --run-id lb_stub_new_<q>_s1`.
+
+## Paid runs on the 6 added questions — Haiku control and history arm
+
+Run 2026-11-30, approved by Sid. Haiku 5.5, seeds 1-3, budget 4,000, the 6 added
+questions: the default loop (`lb_haiku_ctl_<q>_s<seed>`, same settings as the control on
+the original 4) and `--history-in-prompt` (`pubmed_hist_haiku_<q>_s<seed>`, same settings
+as Lane A's history runs). 36 runs, **$1.081** ($0.469 control, $0.612 history), 0 breeder
+fallbacks. `paired_ci.py` pools these with the original 4 automatically.
+
+**Evolution vs. static RRF, all 10 questions** (`paired_ci.py haiku_ctl rrf`):
+
+| budget | control − RRF | 95% CI | p (10 q) | pairs ahead |
+|---:|---:|---|---:|---:|
+| 250 | −0.9 | [−1.9, +0.0] | 0.102 | 8/30 |
+| 500 | +1.2 | [−0.5, +3.1] | 0.227 | 17/30 |
+| 1,000 | +4.6 | [+1.8, +7.4] | 0.020 | 25/30 |
+| 2,000 | +8.3 | [+5.3, +11.5] | 0.002 | 28/30 |
+| 4,000 | **+10.9** | [+7.4, +14.6] | **0.002** | **30/30** |
+
+Per question at 4,000: antivirals +22.8, hypoglycemics +17.0, water +14.9, antibacterials
++12.2, susceptibility +10.4, kinase inhibitors +9.7, adherence +7.8, combination +6.5,
+postop +4.0, health_kap +3.4.
+
+**History in the prompt, all 10 questions** (`paired_ci.py hist haiku_ctl`):
+
+| budget | history − control | 95% CI | p (10 q) | pairs ahead |
+|---:|---:|---|---:|---:|
+| 250 | +0.2 | [−0.2, +0.5] | 0.230 | 12/30 |
+| 1,000 | +0.7 | [−0.5, +1.9] | 0.207 | 17/30 |
+| 2,000 | +1.5 | [−0.2, +3.3] | 0.117 | 18/30 |
+| 4,000 | +0.7 | [−0.6, +1.9] | 0.266 | 20/30 |
+
+Per question at 4,000: original 4 +1.5 / +4.5 / +1.7 / +0.9, added 6 +0.2 / −0.6 / +0.5 /
++0.0 / −2.2 / +0.1.
+
+1. **The headline is now significant at the question level.** Evolution beats static RRF
+   on all 10 questions by 4,000 (every one of 30 pairs), and from 2,000 on p is at its
+   floor. It is behind at 250, as on the original 4, before any breeding has paid off.
+2. **The lead tracks the room.** Largest where the key reaches documents that never use
+   the question's words (antivirals, via PA: +22.8). Smallest on health_kap and
+   postop_complications, where RRF already sits highest or the answer set is broad.
+3. **History's gain did not replicate.** +2.2 on the original 4 was the basis for "what
+   the query writer can see is what matters"; on 6 fresh questions it is −0.3. Over 10 it
+   is +0.7 and the interval covers zero. Do not claim it.
+4. Open: the method comparison (evolution vs. the rewriter at equal calls) is still on
+   the original 4 only. Running Lane A's rewriter arms on the 6 added questions is what
+   would make that claim testable at p < 0.05.
+
+## Paid runs on the 6 added questions — the rewriter (rw3)
+
+Run 2026-11-30, approved by Sid. Lane A's `rewriter.py`, copied unchanged from
+`origin/person-a-rewriter-baselines` (5f63f7a), with Lane A's rw3 settings: Haiku 5.5,
+`--round-depth 150 --queries-per-call 3`, writer calls capped at the matching evolution
+run's count (here `lb_haiku_ctl_<q>_s<seed>`, which replicates Lane A's evolution:
+−0.2 [−1.6, +1.3]). Run ids `pubmed_rw150x3c_haiku_<q>_s<seed>`. 18 runs, **$0.595**,
+0 fallbacks. Before spending, a stub rewriter run on this branch and on Lane A's gave
+identical judgments (1,500 of 1,500), so the `evolve.py` changes here do not touch it.
+
+| A minus B, 4,000 | mean | 95% CI | p (10 q) | pairs ahead |
+|---|---:|---|---:|---:|
+| rw3 − evolution | **+2.1** | [+0.8, +3.5] | **0.004** | 23/30 |
+| rw3 − RRF | +13.0 | [+9.5, +16.4] | 0.002 | 30/30 |
+| history − rw3 | −1.4 | [−2.9, −0.1] | 0.045 | 7/30 |
+
+rw3 − evolution per question: original 4 +3.1 / +4.3 / +0.9 / +1.0; added 6 antivirals
++0.9, hypoglycemics −0.5, kinase inhibitors +2.2, adherence +6.1, health_kap +2.0, postop
++1.1. (The "evolution" here is the control; on the original 4 rw3 was capped at Lane A's
+evolution call counts, which the control matches to within a call or two.)
+
+1. **The method question now has an answer at p < 0.05.** At equal LLM calls one
+   rewriter writing 3 queries per call beats the population with novelty selection by
+   about 2 recall points at 4,000. Same size on the 6 fresh questions (+2.0) as on the
+   original 4 (+2.3). 9 of 10 questions favour it.
+2. **Showing the breeder its history does not recover the gap** (−1.4, p = 0.045).
+   Whatever the rewriter has that evolution lacks, it is not just the history.
+3. **Both iterate past static fusion by a wide margin** (+13.0 and +10.9). For the
+   report: *iterating is what wins; a population is not needed for it, and at equal
+   calls a single rewriter is slightly better.*
+4. The 10-question comparisons are at 4,000 only, because Lane A's rw3 runs on the
+   original 4 kept summary.json alone.
+
+## Does breeding explore or re-rank on PubMed? (free)
+
+Run 2026-11-30. The PubMed counterpart of TRQA's static-gen0 control
+(`eval/RESULTS_trqa_static_gen0.md`), which found breeding only re-ranks there: 109 of
+110 extra finds were already in the gen0 pool. On PubMed static RRF *is* the gen0
+ensemble judged top-down, so the question is where evolution's extra finds come from.
+`eval/explore_vs_rerank.py` re-runs only the 6 gen0 searches per question (top
+`search_k` = 2,000 each) and splits every relevant abstract a run found within 4,000
+judgments that RRF did not into **reachable** (in some gen0 query's top 2,000) or
+**new territory** (in none).
+
+| arm | runs | extra finds over RRF per run | reachable from gen0 | new territory | of new: found by amplify |
+|---|---:|---:|---:|---:|---:|
+| evolution (`haiku_ctl`) | 30 | 172 | 21% | **79%** | 23% |
+| rewriter (`rw3`, the 6 added questions) | 18 | 183 | 20% | **80%** | 12% |
+
+Gen0's pool holds 57-87% of each answer set (TRQA: 97.8%). New territory is 58-86% of
+the extras on every question; lowest where the pool is fullest (`combination_chemo` 87%
+in pool, 58% new; `health_kap` 81%, 68%).
+
+1. **On PubMed, breeding explores.** Four in five extra finds are abstracts no gen0
+   query reached, and bred search queries, not amplify, found three quarters of them.
+   The opposite of TRQA, and the same density split as everything else between the two
+   collections: TRQA's gen0 already reaches almost every answer, so the only work left
+   is ranking; PubMed's reaches 57-87%, so new queries pay.
+2. **The rewriter explores the same way** (80%), with less help from amplify. Its
+   edge over evolution is not that it explores and evolution re-ranks.
+3. Selection is also live on PubMed: 8-9% of branch selections are all-zero ties
+   (`lb_haiku_ctl`, `pubmed_hist_haiku`), against 64.7% on TRQA
+   (`eval/RESULTS_trqa_fitness_ablation.md`). So evolution loses to the rewriter here
+   with its selection working, not stuck on ties.

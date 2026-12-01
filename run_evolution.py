@@ -96,6 +96,14 @@ def main():
                    help="Judge each bred query this deep (default: judge_depth); gen0 keeps judge_depth.")
     p.add_argument("--history-in-prompt", action="store_true",
                    help="Component: show the breeder every query run with its yield, and yield by branch.")
+    p.add_argument("--fuse-population", choices=["gen0", "all"],
+                   help="Component: judge the population's RRF consensus, not each query's top.")
+    p.add_argument("--coverage-map", action="store_true",
+                   help="Component: the breeder keeps a sub-topic map and tags each query; "
+                        "the prompt shows what each sub-topic's queries found.")
+    p.add_argument("--rethink-on-stall", action="store_true",
+                   help="Component: when fresh queries' yield halves, ask for a diagnosis "
+                        "and new angles in the next prompt.")
     p.add_argument("--run-id")
     args = p.parse_args()
 
@@ -130,6 +138,12 @@ def main():
         cfg["bred_depth"] = args.bred_depth
     if args.history_in_prompt:
         cfg["history_in_prompt"] = True
+    if args.fuse_population:
+        cfg["fuse_population"] = args.fuse_population
+    if args.coverage_map:
+        cfg["coverage_map"] = True
+    if args.rethink_on_stall:
+        cfg["rethink_on_stall"] = True
     labels_path = args.labels or cfg["labels_path"]
     question = args.question or cfg["question_id"]
     if not labels_path or not question:
@@ -175,7 +189,9 @@ def main():
         "labels_sha256": file_hash(labels_path),
         "filings_path": cfg["filings_path"], "filings_sha256": file_hash(cfg["filings_path"]),
         "gen0_path": args.gen0, "gen0_sha256": file_hash(args.gen0),
-        "population_size": len(gen0), "pilot": args.pilot, "index_dir": index_dir,
+        # what the loop runs after gen0 (evolve.run), not the size of gen0
+        "population_size": cfg.get("population_size") or len(gen0),
+        "pilot": args.pilot, "index_dir": index_dir,
         "breeder": breeder.name, "stub_breeder": args.stub,
         "filings_in_scope": len(filing_ids),
         "relevant_in_scope": sum(bool(labels.get(f)) for f in filing_ids),
@@ -185,7 +201,7 @@ def main():
         json.dump(meta, f, indent=2)
 
     print(f"{run_id}: {len(filing_ids)} filings, {meta['relevant_in_scope']} relevant, "
-          f"budget {budget}, population {len(gen0)}, breeder {breeder.name}")
+          f"budget {budget}, population {meta['population_size']}, breeder {breeder.name}")
 
     run = EvolutionRun(engine, labels, filing_ids, cfg, breeder, log_dir, budget,
                        question_text(question, cfg), seed=seed, metadata=metadata)
@@ -208,6 +224,10 @@ def main():
     }
     if run.dedup:
         summary["children_rejected"] = dict(run.children_rejected)
+    if run.coverage:
+        summary["facets"] = len(run._facets)
+    if run.rethink:
+        summary["rethinks"] = run.rethinks
     with open(os.path.join(log_dir, "summary.json"), "w") as f:
         json.dump(summary, f, indent=2)
 

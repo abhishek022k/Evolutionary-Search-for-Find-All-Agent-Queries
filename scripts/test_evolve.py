@@ -461,6 +461,52 @@ def main():
                 "EVERY QUERY RUN SO FAR" in prompt and "PER 100 JUDGED, BY BRANCH" in prompt
                 and "EVERY QUERY RUN SO FAR" not in build_prompt(ctx, 3))
 
+    # fuse_population: judge the population's consensus, credit the best-ranked query
+    print("fused allocation")
+    F = engine.filing_ids
+    ranked = {"a": [F[2], F[1], F[3]], "b": [F[4], F[5], F[1]], "c": [F[6], F[7], F[1]]}
+
+    class Scripted(FakeEngine):
+        def search(self, branch, query, k=None):
+            return [(self.chunks_of(f)[0], f, r) for r, f in enumerate(ranked[query], 1)]
+
+    pop = [Query(q, "bm25", q, 0, "gen0") for q in ranked]
+    judged = {}
+    for mode, generation in (("all", 0), ("gen0", 1), ("gen0", 0)):
+        tmp10 = fresh_dir()
+        engine10, labels, cfg, _ = make_setup(depth=1)
+        engine10 = Scripted()
+        cfg["fuse_population"] = mode
+        run = EvolutionRun(engine10, labels, engine10.filing_ids, cfg, StubBreeder(seed=1),
+                           tmp10, 100, "test question", seed=7, verbose=False)
+        res = run.run_population(pop, generation, {})
+        judged[mode, generation] = ({f for f in F[:8] if run.ledger.judgment(f)},
+                                    {q: r["judgments_spent"] for q, r in res.items()})
+        run.finish()
+        shutil.rmtree(tmp10, ignore_errors=True)
+    ids, spent = judged["all", 0]
+    ok &= check("fused: the filing all three rank 2nd-3rd is judged, within the same allowance",
+                ids == {F[1], F[2], F[4]}, str(sorted(ids)))
+    ok &= check("fused: each judgment is credited to the query that ranked it best",
+                spent == {"a": 2, "b": 1, "c": 0}, str(spent))
+    # credited nothing but still has unjudged results: a voter, not an exhausted query
+    tmp11 = fresh_dir()
+    _e, labels, cfg, _ = make_setup(depth=1)
+    cfg["fuse_population"] = "all"
+    run = EvolutionRun(Scripted(), labels, F, cfg, StubBreeder(seed=1), tmp11, 100,
+                       "test question", seed=7, verbose=False)
+    voters = [Query("a", "bm25", "a", 0, "gen0"), Query("c", "exact", "c", 0, "gen0")]
+    res = run.run_population(voters, 0, {})
+    elites, _dropped = run.select_elites(voters, res)
+    ok &= check("fused: a query credited 0 with unjudged results left keeps its branch slot",
+                res["c"]["judgments_spent"] == 0 and {q.query_id for q in elites} == {"a", "c"},
+                f"c spent {res['c']['judgments_spent']}, elites {[q.query_id for q in elites]}")
+    run.finish()
+    shutil.rmtree(tmp11, ignore_errors=True)
+    ok &= check("fuse_population=gen0 fuses generation 0 only",
+                judged["gen0", 0][0] == ids and judged["gen0", 1][0] == {F[2], F[4], F[6]},
+                str(sorted(judged["gen0", 1][0])))
+
     for path in (tmp, tmp2, tmp3, tmp4, tmp5, tmp6, tmp7, tmp8, tmp9):
         shutil.rmtree(path, ignore_errors=True)
     print("\nALL PASS" if ok else "\nFAILURES ABOVE")
