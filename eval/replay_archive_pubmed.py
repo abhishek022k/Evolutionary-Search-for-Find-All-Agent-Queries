@@ -1,6 +1,7 @@
 """Archive fusion on PubMed: fuse every query a run ever wrote. Free: re-runs searches only.
 
-    .venv/bin/python eval/replay_archive_pubmed.py [run-family]     # default lb_haiku_ctl
+    .venv/bin/python eval/replay_archive_pubmed.py          # PubMed, lb_haiku_ctl, 10 questions
+    .venv/bin/python eval/replay_archive_pubmed.py sec      # SEC, lb_sec_ctl, seeds 1-10
 
 The PubMed counterpart of scripts/trqa/replay_archive.py (eval/RESULTS_trqa_archive_fusion.md,
 +2.5 to +4.3 from k=400 for the shippable arm on TRQA). For each run, every distinct gen0 and
@@ -27,10 +28,17 @@ import sys
 
 sys.path[:0] = [".", "eval"]
 from search import SearchEngine  # noqa: E402  (before anything that imports torch)
+from judge import load_labels  # noqa: E402
 from ledger import first_rank_per_filing  # noqa: E402
 from paired_ci import BUDGETS, QUESTIONS, RUNS, SEEDS, cluster_ci, sign_flip_p  # noqa: E402
 
-CONFIG = "collections/pubmed/config.json"
+PRESETS = {
+    "pubmed": {"config": "collections/pubmed/config.json", "questions": QUESTIONS, "seeds": SEEDS,
+               "run": "lb_haiku_ctl_{q}_s{s}", "rrf": "cmp_rrf_gen0_{q}", "budgets": BUDGETS},
+    "sec": {"config": "collections/sec/config.json", "questions": ("stay_home_boom",),
+            "seeds": range(1, 11), "run": "lb_sec_ctl_s{s}", "rrf": "sec_rrf_gen0",
+            "budgets": (100, 200, 300, 500, 750, 1000)},
+}
 RRF_K = 60
 PRIOR_N, PRIOR_P = 20.0, 0.02
 ARMS = ("gen0", "archive", "archive_w", "progressive")
@@ -87,28 +95,28 @@ assert fuse([(_q(0, 1.0), {"a": 1}), (_q(0, 0.01), {"b": 1})], True) == ["a", "b
 assert progressive([(_q(0), {"a": 1, "b": 2}), (_q(1), {"c": 1})], [1, 1]) == ["a", "c", "b"]
 
 
-def main(family):
-    cfg = json.load(open(CONFIG))
+def main(preset):
+    p = PRESETS[preset]
+    budgets, top = p["budgets"], max(p["budgets"])
+    cfg = json.load(open(p["config"]))
     engine = SearchEngine(cfg)
-    labels = {q: set() for q in QUESTIONS}
-    for line in open(cfg["labels_path"]):
-        r = json.loads(line)
-        for q in QUESTIONS:
-            if r["labels"][q]["answer"]:
-                labels[q].add(r["filing_id"])
+    labels = {q: {f for f, v in load_labels(cfg["labels_path"], q).items() if v is True or v == 1}
+              for q in p["questions"]}
     cache = {}
 
     def ranks(branch, text):
         if (branch, text) not in cache:
-            cache[(branch, text)] = first_rank_per_filing(engine.search(branch, text, cfg["search_k"]))
+            # position among filings, as baseline.py's RRF (equals chunk rank on PubMed)
+            cache[(branch, text)] = {f: i for i, f in enumerate(
+                first_rank_per_filing(engine.search(branch, text, cfg["search_k"])), start=1)}
         return cache[(branch, text)]
 
     recall = collections.defaultdict(dict)   # (arm, q) -> {seed: {budget: recall %}}
-    for q in QUESTIONS:
+    for q in p["questions"]:
         rel = labels[q]
-        rrf = [json.loads(l) for l in open(os.path.join(RUNS, f"cmp_rrf_gen0_{q}", "judgments.jsonl"))]
-        for s in SEEDS:
-            run = f"{family}_{q}_s{s}"
+        rrf = [json.loads(l) for l in open(os.path.join(RUNS, p["rrf"].format(q=q), "judgments.jsonl"))]
+        for s in p["seeds"]:
+            run = p["run"].format(q=q, s=s)
             if not os.path.exists(os.path.join(RUNS, run, "judgments.jsonl")):
                 continue
             judged = [json.loads(l) for l in open(os.path.join(RUNS, run, "judgments.jsonl"))]
@@ -117,27 +125,31 @@ def main(family):
             orders = {"gen0": fuse([(a, r) for a, r in ranked if a["origin"] == "gen0"]),
                       "archive": fuse(ranked), "archive_w": fuse(ranked, True),
                       "progressive": progressive(ranked, [spent[g] for g in range(max(spent) + 1)])}
-            curve = lambda found: {b: 100 * sum(found[:b]) / len(rel) for b in BUDGETS}
+            curve = lambda found: {b: 100 * sum(found[:b]) / len(rel) for b in budgets}
             recall[("evolution", q)][s] = curve([j["relevant"] for j in judged])
             for arm, order in orders.items():
                 recall[(arm, q)][s] = curve([d in rel for d in order])
-            if s == SEEDS[0]:                 # gen0 is the same in every seed
+            if s == p["seeds"][0]:            # gen0 is the same in every seed
                 want = curve([j["relevant"] for j in rrf])
-                assert abs(recall[("gen0", q)][s][TOP] - want[TOP]) < 0.5, (q, recall[("gen0", q)][s], want)
+                assert abs(recall[("gen0", q)][s][top] - want[top]) < 0.5, (q, recall[("gen0", q)][s], want)
             print(f"  {run}: {len(ranked)} queries archived", file=sys.stderr, flush=True)
 
-    qs = [q for q in QUESTIONS if recall[("evolution", q)]]
-    print(f"| {family}: arm minus evolution | budget | mean | 95% CI | p ({len(qs)} q) | pairs ahead |")
+    qs = [q for q in p["questions"] if recall[("evolution", q)]]
+    # One question (SEC): the seeds are the units, for the interval and the sign test.
+    unit = "q" if len(qs) > 1 else "seeds"
+    print(f"| {preset}: arm minus evolution | budget | mean | 95% CI | p (sign-flip over {unit}) | pairs ahead |")
     print("|---|---:|---:|---|---:|---:|")
     for arm in ARMS:
-        for b in BUDGETS:
-            diffs = {q: [recall[(arm, q)][s][b] - recall[("evolution", q)][s][b]
-                         for s in recall[("evolution", q)]] for q in qs}
-            flat = [d for q in qs for d in diffs[q]]
+        for b in budgets:
+            diffs = {(q, s): [recall[(arm, q)][s][b] - recall[("evolution", q)][s][b]]
+                     for q in qs for s in recall[("evolution", q)]}
+            if len(qs) > 1:
+                diffs = {q: [d for (q2, _), v in diffs.items() if q2 == q for d in v] for q in qs}
+            flat = [d for v in diffs.values() for d in v]
             lo, hi = cluster_ci(diffs)
             print(f"| {arm} | {b:,} | {st.fmean(flat):+.1f} | [{lo:+.1f}, {hi:+.1f}] | "
-                  f"{sign_flip_p([st.fmean(diffs[q]) for q in qs]):.3f} | {sum(d > 0 for d in flat)}/{len(flat)} |")
+                  f"{sign_flip_p([st.fmean(v) for v in diffs.values()]):.3f} | {sum(d > 0 for d in flat)}/{len(flat)} |")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "lb_haiku_ctl")
+    main(sys.argv[1] if len(sys.argv) > 1 else "pubmed")

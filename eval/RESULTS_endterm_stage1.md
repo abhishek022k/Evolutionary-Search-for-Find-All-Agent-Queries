@@ -23,6 +23,14 @@ them to find out what they said.
 >    judgments, then the default loop: +1.5 [+0.7, +2.4] over the default at 250
 >    (p = 0.002, 10 q), level after (+0.6 [−0.5, +1.6] at 4,000). It no longer trails
 >    RRF at 250. It does not close the rewriter's 4,000 edge (−1.4 [−2.7, −0.1]).
+> 5. **Best PubMed system: the rewriter with a fused opening** (fused allocation until
+>    500 judgments). +1.4 over the plain rewriter at 250 (p 0.01), level after; +1.7
+>    [+0.7, +2.9] over default evolution at 4,000 (p 0.002, 10 q); +12.6 over RRF.
+> 6. **SEC, the third collection, says reach sets the regime, not density.** Gen0
+>    reaches 98% of SEC's answers (PubMed 57-87%, TRQA 97.8%); 95% of evolution's extra
+>    finds are re-ranked (PubMed 21%); fusion pays at every budget (archive +1.6 at 1,000,
+>    no end-of-run loss); the rewriter has no edge (+0.6). Best SEC result: Sonnet with
+>    archive fusion, 87.3% (midterm Sonnet 85.9%). One question: seed-level intervals.
 >
 > So the +13.7 headline measures *iterating vs. not*, the plan's "of course iterating
 > beats not iterating". It is not evidence for evolution over an adaptive baseline;
@@ -1145,3 +1153,158 @@ p (10 q) for fuse500 − default: 0.002 at 250 (26/30 pairs ahead), 0.055 at 4,0
 4. Recommendation: on PubMed, if a low-budget number is reported, use fuse-then-switch
    at 500. It is opt-in; the default stays the plain loop so every earlier comparison
    holds.
+
+## SEC as the third point: generation-0 reach, not density, sets the regime
+
+Run 2026-11-30, approved by Sid. SEC 10-Ks, one question (`stay_home_boom`), 129 relevant
+of 3,000 filings (4.3%: the densest of the three collections), budget 1,000, the midterm's
+shared gen0. Same algorithms as PubMed: the default loop, rw3 (calls capped at the matching
+evolution run's, 7), and fused allocation. Haiku 5.5, seeds 1-10, 50 runs, **$0.29**
+($0.141 A, $0.103 B, $0.047 for 9 runs under the chunk-rank bug, kept as
+`lb_secchunkrank_*`). One question, so **seeds are the units** (`eval/sec_ci.py`): these are
+seed-level intervals, not question-level ones.
+
+**E1.** The SEC loop runs at current HEAD (stub evolution and stub rewriter, full budget);
+the breeder sees the question's full definition; RRF reproduces the midterm's 101/129.
+
+**The discriminating fact: gen0 already reaches 98% of SEC's answers** (126 of 129 in the
+six gen0 queries' top 2,000 chunks; 1,914 of 3,000 filings), like TRQA (97.8%) and unlike
+PubMed (57-87%). Density and reach came apart: SEC is the densest collection and the one
+best covered by gen0. If density set the regime SEC would behave like PubMed; if reach
+does, like TRQA.
+
+**E3, explore or re-rank** (`eval/explore_vs_rerank.py sec`): **95%** of evolution's extra
+finds over RRF were already in gen0's reach (rewriter: 95%). PubMed: 21%. TRQA: 99%.
+**SEC re-ranks, like TRQA.**
+
+**A, evolution vs RRF vs rewriter at equal calls** (recall points):
+
+| A minus B | 100 | 200 | 300 | 500 | 750 | 1,000 |
+|---|---:|---:|---:|---:|---:|---:|
+| evolution − RRF | −10.1 | −4.4 | −1.1 | +4.2 | +8.2 | **+3.9** [+1.9, +5.8] |
+| rewriter − RRF | −10.1 | −2.6 | +1.8 | +6.7 | +9.1 | +4.5 [+2.6, +6.2] |
+| rewriter − evolution | 0.0 | +1.8 | +2.9 (p 0.04) | +2.5 | +0.9 | **+0.6** [−2.7, +4.0] |
+
+**B, fused allocation live** (filing-position RRF, see the fix below):
+
+| A minus B | 100 | 200 | 300 | 500 | 750 | 1,000 |
+|---|---:|---:|---:|---:|---:|---:|
+| **archive − evolution** | +10.1 | +10.4 | +7.6 | +6.5 | +3.1 (p 0.03) | **+1.6** [−0.6, +3.5] |
+| fuse all − evolution | +10.1 | +9.0 | +5.7 | +4.1 | +1.3 | +0.4 [−1.8, +2.5] |
+| archive − fuse all | 0.0 | +1.4 | +1.9 | +2.4 | +1.8 | +1.2 [−0.2, +2.6] |
+| archive − rewriter | +10.1 | +8.6 | +4.7 | +4.0 | +2.2 | +0.9 [−1.2, +3.3] |
+
+**E4, archive replay** (`eval/replay_archive_pubmed.py sec`, over A's 10 evolution runs):
+the deployable `progressive` arm is +10.2 at 300, +8.8 at 500, **+2.6 [+0.9, +4.3] at
+1,000** (p 0.023, 7/10); live archive gave +1.6, inside that interval.
+
+1. **Reach predicts the regime; density does not.** On every measure SEC sides with TRQA:
+   extras are re-ranked (95%), fusion is positive at every budget and never costs the end
+   (archive +1.6 at 1,000, fuse-all +0.4, against PubMed's −1.5 and −1.6), and the archive
+   beats the live population's vote (+1.2 to +2.4), TRQA's finding. A collection whose
+   gen0 already reaches its answers rewards consensus allocation; one whose gen0 does not
+   rewards new queries and punishes consensus late.
+2. **Iterating beats static fusion on SEC too** (+3.9 evolution, +4.5 rewriter at 1,000),
+   with SEC's small headroom (RRF already finds 78%).
+3. **The rewriter's edge does not appear on SEC** (+0.6 [−2.7, +4.0] at 1,000; ahead
+   mid-run, +2.9 at 300). On PubMed it was +2.0, mostly from the replay phase; SEC's
+   rewriter has only 7 calls and little room to replay into.
+4. **Early on, evolution trails RRF badly on SEC** (−10 at 100): generation 0 lets each
+   query judge its own top 25 while RRF judges the consensus. Fused allocation removes it
+   entirely (+10 over evolution at 100 under both fused arms).
+
+**A bug this found, fixed.** The shared fused allocation (`evolve.py`, `_run_fused`) and the
+replay scored a filing by its best chunk's rank; `baseline.py`'s RRF scores it by its
+position among filings. On PubMed (one chunk per abstract) they are identical; on SEC they
+are not, and chunk rank lost ~3 points (gen0 replay 75.2 vs RRF 78.3 at 1,000; the replay's
+own sanity check caught it). Fusion now uses position everywhere. PubMed fused runs are
+judgment-for-judgment identical before and after (stub, checked against HEAD); a new test
+in `scripts/test_evolve.py` covers the multi-chunk case. The 9 B runs made before the fix
+are kept as `lb_secchunkrank_*` and not used.
+
+**Also added:** `--fuse-population archive` in the shared loop (TRQA's archive, ported:
+every query ever written keeps its vote from cached hits; it can be credited a find, only
+the live population breeds), with two tests.
+
+## Exploit tail for evolution — replay (free, and exact)
+
+Run 2026-11-30. Lane A found much of the rewriter's 4,000 edge comes from its replay phase:
+once its writer calls are used up it re-runs its best past query deeper (64% of its last
+500 judgments, 9 finds per 100 against 6 for new queries). `eval/replay_exploit_tail.py`
+gives evolution the same tail: from judgment T, no more breeding; each round the 3 queries
+with the best latest yield that still have unjudged results judge their next 50 each. The
+tail makes no LLM call, so given the run's state at T this is what a live run would do;
+the only difference is no amplify in the tail. 30 `lb_haiku_ctl` runs, paired.
+
+| at 4,000 | mean | 95% CI | p (10 q) | pairs ahead |
+|---|---:|---|---:|---:|
+| tail from 2,000 − evolution | −0.9 | [−2.0, +0.2] | 0.098 | 13/30 |
+| tail from 3,000 − evolution | +0.2 | [−0.4, +0.8] | 0.557 | 19/30 |
+| tail from 3,500 − evolution | +0.4 | [−0.1, +1.0] | 0.104 | 21/30 |
+| tail from 3,500 − rewriter | −1.5 | [−3.1, −0.2] | 0.031 | 10/30 |
+
+**The replay rule does not transfer.** Applied to evolution's own queries it gains at most
++0.4 and leaves the rewriter 1.5 ahead. The rewriter's late edge is in *which* queries it
+has to replay, not in the rule. No live run was paid for (planned at ~$0.75).
+
+## SEC with Sonnet: today's best evolution and the rewriter against the midterm
+
+Run 2026-11-30, approved by Sid. Sonnet 5.5, the midterm's seeds 4001-4005 (paired
+seed-for-seed with `v4_sonnet_s400x`, the midterm's default-loop Sonnet runs on Nov 4 code).
+Today's best SEC evolution (`--fuse-population archive`, `lb_sec_archive_sonnet_s400x`) and
+rw3 capped at that run's calls (`lb_sec_rw3_sonnet_s400x`). 10 runs, **$0.841**; 5 calls
+each, $0.084 per run (midterm Sonnet: 6-7 calls, $0.117). 5 seeds: the sign-flip floor is
+0.0625, so read intervals, not p.
+
+Recall % of 129, mean (seed range):
+
+| Sonnet, seeds 4001-4005 | 100 | 200 | 300 | 500 | 750 | 1,000 |
+|---|---:|---:|---:|---:|---:|---:|
+| RRF (gen0 fused) | 27.1 | 37.2 | 45.0 | 56.6 | 66.7 | 78.3 |
+| midterm evolution | 17.1 | 34.6 (31-36) | 46.4 (45-49) | 64.3 (61-68) | 77.8 (72-82) | 85.9 (80-89) |
+| **archive evolution (today)** | **27.1** | **43.1** (42-43) | **52.6** (50-54) | **67.0** (64-71) | **78.3** (77-81) | **87.3** (84-89) |
+| rewriter, rw3 (today) | 17.1 | 35.3 (33-37) | 47.6 (41-54) | 64.8 (58-71) | 77.7 (75-81) | 85.6 (80-89) |
+
+| A minus B (points) | 100 | 300 | 500 | 1,000 |
+|---|---:|---:|---:|---:|
+| archive − midterm | +10.1 (5/5) | +6.2 [+3.7, +8.4] (5/5) | +2.6 [+0.8, +5.3] | +1.4 [−2.0, +5.6] |
+| rewriter − midterm | 0.0 | +1.2 [−2.6, +5.1] | +0.5 | −0.3 [−2.6, +1.4] |
+| archive − rewriter | +10.1 (5/5) | +5.0 [+0.2, +9.8] | +2.2 [−0.2, +4.7] | +1.7 [−0.6, +5.6] |
+| archive − RRF | 0.0 | +7.6 | +10.4 | +9.0 [+7.3, +10.7] (5/5) |
+
+1. **87.3% is the best SEC result in the project,** above the midterm's Sonnet (85.9) and
+   Opus (82.6) with fewer calls (5 against 6-7) at 72% of the cost per run.
+2. **The gain is in the opening.** Archive fusion is ahead of the midterm on every seed
+   through 300 judgments (+10.1 at 100, +6.2 at 300); by 1,000 the difference (+1.4) is
+   inside seed noise. Same shape as Haiku (+1.6 at 1,000).
+3. **The rewriter with Sonnet ties the midterm's evolution** (−0.3 at 1,000) and trails
+   archive evolution early. On SEC, with Sonnet as with Haiku, there is no rewriter edge.
+4. Not a controlled comparison against the midterm: the code changed since Nov 4 as well as
+   the allocation. The controlled one is archive against the rewriter, same model, seeds and
+   calls.
+
+## The rewriter with a fused opening — the best PubMed system
+
+Run 2026-11-30, approved by Sid. rw3 exactly as before (Haiku, 3 queries per call, 150
+judged per call, calls capped at the matching `lb_haiku_ctl` run), plus the fused opening
+that worked for evolution: `rewriter.py --fuse-population all --fuse-until 500` (new opt-in
+flags; each round's queries share one RRF consensus until 500 judgments are spent).
+`lb_rw3fuse500_<q>_s<seed>`, 10 questions × 3 seeds, **$0.937**, 0 fallbacks.
+
+| rewriter + fused opening minus | 250 | 500 | 1,000 | 2,000 | 4,000 |
+|---|---:|---:|---:|---:|---:|
+| plain rewriter (`rw3_logged`) | **+1.4** [+0.5, +2.3] | +0.8 | −0.2 | +0.6 | −0.2 [−0.9, +0.5] |
+| default evolution | **+1.6** [+0.5, +2.7] | +1.0 | +0.5 | +1.3 | **+1.7** [+0.7, +2.9] |
+| evolution, fuse then switch | +0.1 | +0.5 | +0.5 | +1.0 | +1.2 [+0.0, +2.3] |
+| static RRF | +0.7 | +2.2 | +5.1 | +9.6 | **+12.6** [+8.9, +16.4] |
+
+p (10 q): 0.010 at 250 against the plain rewriter; 0.002 at 4,000 against default evolution
+(24/30 pairs); 0.043 at 4,000 against fuse-then-switch evolution.
+
+1. **The two parts add up.** The fused opening gives the rewriter the same early gain it
+   gave evolution (+1.4 at 250, p 0.01) and costs nothing later (−0.2 at 4,000). The
+   result keeps the rewriter's end-game lead: +1.7 over default evolution at 4,000.
+2. **It is the best arm on PubMed at every budget,** level with or ahead of every other
+   arm, and never behind static RRF (+0.7 at 250, where every unfused arm trails).
+3. For the report: the recommended PubMed system is a single rewriter with a fused
+   opening; the population adds nothing at any budget.
