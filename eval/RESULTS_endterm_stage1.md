@@ -1308,3 +1308,61 @@ p (10 q): 0.010 at 250 against the plain rewriter; 0.002 at 4,000 against defaul
    arm, and never behind static RRF (+0.7 at 250, where every unfused arm trails).
 3. For the report: the recommended PubMed system is a single rewriter with a fused
    opening; the population adds nothing at any budget.
+
+## Archive fusion meets the rewriter (Sonnet; PubMed 4 questions, SEC 5 seeds)
+
+Run 2026-11-30 night. Three findings, read together.
+
+**1. The rewriter writes better queries (free replay, `eval/replay_query_quality.py`).**
+Fuse every query each arm wrote with the same RRF and judge top-down, so allocation is
+held constant and only the queries differ (the test `RESULTS_trqa_rewriter.md` ran on
+TRQA, where the rewriter's queries won by 6.1 at k=400):
+
+| rewriter's queries − evolution's | 250 | 1,000 | 2,000 | 4,000 |
+|---|---:|---:|---:|---:|
+| Haiku, 10 q × 3 seeds | +1.4 (p 0.014) | +3.8 (p 0.004) | +5.1 (p 0.002) | **+4.0 (p 0.002), 27/30** |
+| Sonnet, 4 q, seed 2020 | +1.0 | +3.5 | +3.9 | +3.1, 4/4 |
+
+**2. Archive fusion helps evolution with Sonnet; the replay predicted it.** The free
+replay over the Sonnet evolution runs (`replay_archive_pubmed.py pubmed_sonnet`,
+progressive) gave +3.0 / +5.0 / +2.2 / +2.4 / +0.6 at 250-4,000. Live
+(`pubmed_archive_sonnet_*`, 4 runs, $1.30): +2.9 / +3.2 / +1.9 / +2.5 / **+0.9**.
+With Haiku the same replay was −1.5 at 4,000.
+
+**3. The rewriter with archive fusion is the best Sonnet PubMed arm.**
+`rewriter.py --fuse-population archive` (new), otherwise Lane A's Sonnet runs exactly
+(seed 2020, calls capped 26/27/28/26). 4 runs, $3.90.
+
+| recall at 4,000 (%) | evolution | archive evolution | rewriter | **rewriter + archive** |
+|---|---:|---:|---:|---:|
+| antibacterials | 67.6 | 70.9 | 73.5 | **75.2** |
+| susceptibility_testing | 90.9 | 90.0 | **92.6** | 91.7 |
+| combination_chemo | 92.0 | 92.7 | 91.8 | **95.3** |
+| water_pollutants | 95.8 | **96.1** | 95.3 | 96.0 |
+| **mean** | 86.6 | 87.4 | 88.3 | **89.6** |
+
+| rewriter + archive minus | 250 | 500 | 1,000 | 2,000 | 4,000 |
+|---|---:|---:|---:|---:|---:|
+| rewriter | +3.9 | +3.8 | +5.3 | +6.1 | +1.3 (3/4) |
+| archive evolution | — | — | +1.9 | +1.1 | +2.1 (3/4) |
+| evolution | +3.3 | +4.5 | +3.8 | +3.6 | +3.0 (4/4) |
+
+Ahead of the plain rewriter in 4/4 questions at every budget through 2,000; at 4,000 the
+gap narrows to +1.3. One seed, 4 questions: p floor 0.125, so this is direction.
+
+**Caveat — the prompt differed.** These four runs re-listed a retired query in the
+prompt history each round it was credited a find (525-585 extra rows): prompts 2.4x
+longer (19-21k vs 8-9k tokens per call) and 2x the cost ($0.91-1.05 vs $0.40-0.58 per
+run). Fixed after the batch (archived voters never enter the history; test in
+`scripts/test_rewriter.py`). So arm 3 = archive fusion + a longer history. History alone
+was a null twice (Haiku 10 q; Sonnet 4 q), but that was not tested in this combination.
+
+**SEC, Sonnet, 5 seeds (`lb_sec_rw3archive_sonnet_*`, $0.45, same caveat):** 86.7% at
+1,000, against archive evolution 87.3, the rewriter 85.6 and midterm Sonnet 85.9.
++10.1 over the plain rewriter at 100 (5/5), +1.1 at 1,000 (n.s.); level with archive
+evolution. On SEC, where generation 0 already reaches 98% of the answers, the better
+queries have little left to add.
+
+**Not run:** the Haiku rewriter + archive arms (SEC 10 seeds; PubMed 10 q × 3 seeds). The
+spend guard skipped them after the Sonnet runs cost 2x the estimate. With the history
+fix they cost what plain rewriter runs cost (~$0.03 PubMed, ~$0.007 SEC).

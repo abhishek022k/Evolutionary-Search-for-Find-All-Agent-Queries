@@ -61,7 +61,10 @@ ARMS = {
     "p12": "pubmed_p12_haiku_{q}_s{s}",              # Lane A T2: --population-size 12
     "sonnet_rw3": "pubmed_rw150x3c_sonnet_{q}_s2020",  # Lane A: rewriter 3/call, Sonnet, capped
     "fuse500": "lb_fuse500_{q}_s{s}",
-    "rw3fuse500": "lb_rw3fuse500_{q}_s{s}",          # rw3 + --fuse-population all --fuse-until 500                # --fuse-population all --fuse-until 500, Haiku
+    "rw3fuse500": "lb_rw3fuse500_{q}_s{s}",          # rw3 + --fuse-population all --fuse-until 500, Haiku
+    "rw3archive": "lb_rw3archive_{q}_s{s}",          # rw3 + --fuse-population archive, Haiku
+    "sonnet_archive": "pubmed_archive_sonnet_{q}_s2020",       # evolution + archive, Sonnet
+    "sonnet_rw3archive": "pubmed_rw3archive_sonnet_{q}_s2020",  # rw3 + archive, Sonnet
     # rw3 with full judgment logs on all 10 (Lane A's original-4 runs kept summary.json only)
     "rw3_logged": {q: ("lb_rw3_{q}_s{s}" if q in QUESTIONS[:4] else "pubmed_rw150x3c_haiku_{q}_s{s}")
                    for q in QUESTIONS},
@@ -72,7 +75,10 @@ COMPARISONS = (("evo", "rrf"), ("sonnet", "rrf"), ("rw3", "evo"), ("rw1", "evo")
                ("meta_all4", "meta_own"), ("fuse_all", "meta_off"), ("fuse_gen0", "meta_off"),
                ("fuse_all", "fuse_gen0"), ("haiku_fuse", "haiku_ctl"), ("haiku_ctl", "evo"),
                ("haiku_fuse", "rrf"), ("haiku_ctl", "rrf"), ("raw", "haiku_ctl"),
-               ("p12", "haiku_ctl"), ("sonnet_rw3", "sonnet"), ("sonnet_rw3", "rw3"))
+               ("p12", "haiku_ctl"), ("sonnet_rw3", "sonnet"), ("sonnet_rw3", "rw3"),
+               ("rw3archive", "rw3_logged"), ("rw3archive", "rw3fuse500"), ("rw3archive", "haiku_ctl"),
+               ("sonnet_archive", "sonnet"), ("sonnet_rw3archive", "sonnet_rw3"),
+               ("sonnet_rw3archive", "sonnet_archive"), ("sonnet_rw3archive", "sonnet"))
 
 
 def runs_of(arm, q):

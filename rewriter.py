@@ -219,6 +219,10 @@ class RewriterRun(EvolutionRun):
         for result in results.values():
             result["fitness"] = self.fitness(result)
             self._query_log.write(json.dumps(result) + "\n")
+            if result.get("archived"):
+                # A retired voter is already in history from its own round. Re-listing it
+                # whenever it is credited a find grew the prompt 2.4x (pubmed_rw3archive_sonnet_*).
+                continue
             self.history.append({"round": round_no, "branch": result["branch"],
                                  "query": result["query"], "new_found": result["new_found"],
                                  "judgments_spent": result["judgments_spent"]})
@@ -280,6 +284,12 @@ class RewriterRun(EvolutionRun):
                        for i, c in enumerate(children[:self.k])]
             results, amp = {}, None
             try:
+                # archive: a replayed (or repeated) query re-enters under a new id, so retire
+                # its old entry; one vote per query text.
+                texts = {(q.branch, q.text) for q in queries}
+                for query_id, (old, _hits) in list(self._archive.items()):
+                    if (old.branch, old.text) in texts:
+                        del self._archive[query_id]
                 saved, self.cfg = self.cfg, depth_cfg
                 try:
                     self.run_population(queries, round_no, results)
@@ -337,7 +347,7 @@ def main():
                    help="Writer calls allowed (match evolution's); after that the best past "
                         "query is replayed with no LLM call.")
     p.add_argument("--stub", action="store_true", help="Deterministic writer, no API calls.")
-    p.add_argument("--fuse-population", choices=["gen0", "all"],
+    p.add_argument("--fuse-population", choices=["gen0", "all", "archive"],
                    help="Judge each round's RRF consensus (evolve.py's fused allocation).")
     p.add_argument("--fuse-until", type=int,
                    help="With --fuse-population: fuse only until this many judgments are spent.")

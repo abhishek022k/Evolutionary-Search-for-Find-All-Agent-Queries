@@ -30,7 +30,7 @@ sys.path[:0] = [".", "eval"]
 from search import SearchEngine  # noqa: E402  (before anything that imports torch)
 from judge import load_labels  # noqa: E402
 from ledger import first_rank_per_filing  # noqa: E402
-from paired_ci import BUDGETS, QUESTIONS, RUNS, SEEDS, cluster_ci, sign_flip_p  # noqa: E402
+from paired_ci import ARMS as RUN_SETS, BUDGETS, QUESTIONS, RUNS, SEEDS, cluster_ci, sign_flip_p  # noqa: E402
 
 PRESETS = {
     "pubmed": {"config": "collections/pubmed/config.json", "questions": QUESTIONS, "seeds": SEEDS,
@@ -38,6 +38,10 @@ PRESETS = {
     "sec": {"config": "collections/sec/config.json", "questions": ("stay_home_boom",),
             "seeds": range(1, 11), "run": "lb_sec_ctl_s{s}", "rrf": "sec_rrf_gen0",
             "budgets": (100, 200, 300, 500, 750, 1000)},
+    # the 4 Sonnet evolution runs (seed 2020) paired_ci.py calls "sonnet"
+    "pubmed_sonnet": {"config": "collections/pubmed/config.json", "questions": tuple(RUN_SETS["sonnet"]),
+                      "seeds": (2020,), "run": RUN_SETS["sonnet"], "rrf": "cmp_rrf_gen0_{q}",
+                      "budgets": BUDGETS},
 }
 RRF_K = 60
 PRIOR_N, PRIOR_P = 20.0, 0.02
@@ -116,7 +120,7 @@ def main(preset):
         rel = labels[q]
         rrf = [json.loads(l) for l in open(os.path.join(RUNS, p["rrf"].format(q=q), "judgments.jsonl"))]
         for s in p["seeds"]:
-            run = p["run"].format(q=q, s=s)
+            run = p["run"][q] if isinstance(p["run"], dict) else p["run"].format(q=q, s=s)
             if not os.path.exists(os.path.join(RUNS, run, "judgments.jsonl")):
                 continue
             judged = [json.loads(l) for l in open(os.path.join(RUNS, run, "judgments.jsonl"))]
