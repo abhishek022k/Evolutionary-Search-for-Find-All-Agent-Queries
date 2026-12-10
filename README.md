@@ -6,10 +6,14 @@ Course project for CS839, Next Generation Data Systems.
 
 | | |
 |---|---|
+| **Writing the report? start here** | **`eval/HEADLINE.md`** — every current number, with a "do not quote these" list |
 | Standing spec | `endterm_plan.md` |
 | Lane C (TRQA) — current state and the index to every experiment | **`LANE_C.md` section 0** |
 | PubMed (Lanes A and B) — summary box, then every experiment and its confidence interval | **`eval/RESULTS_endterm_stage1.md`** |
 | All results documents | `eval/RESULTS*.md` (aggregates only, each states its cost) |
+| Duration of every method on every collection | `eval/RESULTS_latency.md` |
+| What Lane C cost and how long it took (the only record — TRQA runs are gitignored) | `eval/RESULTS_trqa_ledger.md` |
+| How the project got here: prior art, rejected designs, professor feedback | `docs/project_handoff_summary.md`, `docs/midterm_impl_plan.md` |
 
 **TRQA data never enters this repo.** Its authors ask that no examples appear
 online, a canary is embedded in the data, and this repository is public: query

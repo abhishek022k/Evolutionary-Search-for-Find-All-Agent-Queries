@@ -124,6 +124,38 @@ it **gains early and goes negative late**, as archive does to PubMed evolution
 (+2.0 at 250, -1.5 at 4,000) — because the lever is architecture-independent (section 2)
 and PubMed's generation 0 reaches only 57-87% of its answers. Recorded before the run.
 
+### Outcome: contradicted on Sonnet (added 2026-12-09)
+
+Sid ran it (`753dd40`, `RESULTS_endterm_stage1.md` "Archive fusion meets the rewriter",
+4 questions, seed 2020, Sonnet, $3.90). Archive fusion on the PubMed rewriter:
+
+| rewriter + archive minus plain rewriter | 250 | 500 | 1,000 | 2,000 | 4,000 |
+|---|---:|---:|---:|---:|---:|
+| | +3.9 | +3.8 | +5.3 | +6.1 | +1.3 (3/4) |
+
+**It gains early and it fades — but it never goes negative.** Half the prediction held
+(the gain is front-loaded and decays), the falsifiable half did not (no sign flip). It
+became the best Sonnet PubMed arm in the project at 89.6% vs the plain rewriter's 88.3%.
+
+Three things this changes:
+
+1. **The regime law needs the clause "at a fixed breeder model."** The same archive
+   replay on PubMed evolution is **−1.5 at 4,000 with Haiku and +0.9 with Sonnet**
+   (stage1, item 2). Reach predicts the regime for a given breeder; swap the breeder and
+   the late-budget sign can flip. Every statement of the law in this lane was written
+   from Haiku runs and silently assumed it.
+2. **The arms this prediction was written for were never run.** It was stated against
+   PubMed *Haiku*, where the −1.5 lives; the Haiku rewriter + archive arms were cut by
+   the spend guard. So the prediction was tested on the model it was not written for,
+   and remains untested on the one it was.
+3. **A confound in the test.** Those four runs also re-listed retired queries in the
+   prompt history (prompts 2.4× longer, 2× the cost), fixed after the batch. Arm 3 is
+   therefore archive fusion **plus** a longer history. History alone was a null twice,
+   but not in this combination.
+
+Net: do not cite the prediction as confirmed, and do not cite the reach law at late
+budgets without naming the breeder model.
+
 ## Caveats
 
 - **n = 10**, and TRQA saturates: 2-5 campaigns tie at each budget, so effective n is
