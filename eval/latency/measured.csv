@@ -1,0 +1,66 @@
+collection,arm,rep,seconds,rc,budget,cmd
+trqa,rrf,1,98.77,0,1000,scripts/trqa/baseline_rrf_by_entity.py --queries collections/trqa/prog10_ids.txt
+trqa,gen0_static,1,78.61,0,1000,scripts/trqa/replay_gen0_static.py --subset collections/trqa/prog10_ids.txt --gen0-dir collections/trqa/gen0_main50
+trqa,evolution_stub,1,256.17,0,1000,scripts/trqa/run_campaign.py --stub --subset collections/trqa/prog10_ids.txt --gen0-dir collections/trqa/gen0_main50 --run-id lat_trqa_evo_1
+trqa,iqagent_stub,1,256.77,0,1000,scripts/trqa/trqa_rewriter.py --stub --subset collections/trqa/prog10_ids.txt --gen0-dir collections/trqa/gen0_main50 --run-id lat_trqa_iq_1
+sec,rrf,1,46.13,0,1000,baseline.py --config collections/sec/config.json --budget 1000 --run-id lat_sec_rrf_c1
+sec,evolution_stub,1,72.74,0,1000,run_evolution.py --stub --config collections/sec/config.json --budget 1000 --run-id lat_sec_evo_c1
+sec,iqagent_stub,1,93.76,0,1000,rewriter.py --stub --config collections/sec/config.json --budget 1000 --round-depth 150 --queries-per-call 3 --max-calls 29 --run-id lat_sec_iq_c1
+sec,rrf,2,82.72,0,1000,baseline.py --config collections/sec/config.json --budget 1000 --run-id lat_sec_rrf_c2
+sec,evolution_stub,2,57.31,0,1000,run_evolution.py --stub --config collections/sec/config.json --budget 1000 --run-id lat_sec_evo_c2
+sec,iqagent_stub,2,43.72,0,1000,rewriter.py --stub --config collections/sec/config.json --budget 1000 --round-depth 150 --queries-per-call 3 --max-calls 29 --run-id lat_sec_iq_c2
+sec,rrf,3,34.52,0,1000,baseline.py --config collections/sec/config.json --budget 1000 --run-id lat_sec_rrf_c3
+sec,evolution_stub,3,44.59,0,1000,run_evolution.py --stub --config collections/sec/config.json --budget 1000 --run-id lat_sec_evo_c3
+sec,iqagent_stub,3,41.73,0,1000,rewriter.py --stub --config collections/sec/config.json --budget 1000 --round-depth 150 --queries-per-call 3 --max-calls 29 --run-id lat_sec_iq_c3
+pubmed,rrf,1,15.15,0,4000,baseline.py --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --run-id lat_pm_rrf_c1
+pubmed,evolution_stub,1,29.05,0,4000,run_evolution.py --stub --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --fuse-population all --fuse-until 500 --run-id lat_pm_evo_c1
+pubmed,iqagent_stub,1,27.91,0,4000,rewriter.py --stub --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --round-depth 150 --queries-per-call 3 --max-calls 29 --run-id lat_pm_iq_c1
+pubmed,rrf,2,14.19,0,4000,baseline.py --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --run-id lat_pm_rrf_c2
+pubmed,evolution_stub,2,30.82,0,4000,run_evolution.py --stub --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --fuse-population all --fuse-until 500 --run-id lat_pm_evo_c2
+pubmed,iqagent_stub,2,28.88,0,4000,rewriter.py --stub --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --round-depth 150 --queries-per-call 3 --max-calls 29 --run-id lat_pm_iq_c2
+pubmed,rrf,3,14.54,0,4000,baseline.py --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --run-id lat_pm_rrf_c3
+pubmed,evolution_stub,3,29.51,0,4000,run_evolution.py --stub --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --fuse-population all --fuse-until 500 --run-id lat_pm_evo_c3
+pubmed,iqagent_stub,3,27.39,0,4000,rewriter.py --stub --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --round-depth 150 --queries-per-call 3 --max-calls 29 --run-id lat_pm_iq_c3
+trqa,index_load,2,40.71,0,1000,"-c import json,sys;sys.path.insert(0,'scripts/trqa');import engine;cfg=json.load(open('collections/trqa/config.json'));e=engine.TrqaEngine(cfg);print('loaded')"
+trqa,rrf,2,127.05,0,1000,scripts/trqa/baseline_rrf_by_entity.py --queries collections/trqa/prog10_ids.txt
+trqa,gen0_static,2,108.29,0,1000,scripts/trqa/replay_gen0_static.py --subset collections/trqa/prog10_ids.txt --gen0-dir collections/trqa/gen0_main50
+trqa,evolution_stub,2,283.84,0,1000,scripts/trqa/run_campaign.py --stub --subset collections/trqa/prog10_ids.txt --gen0-dir collections/trqa/gen0_main50 --run-id lat_trqa_evo_c2
+trqa,iqagent_stub,2,278.94,0,1000,scripts/trqa/trqa_rewriter.py --stub --subset collections/trqa/prog10_ids.txt --gen0-dir collections/trqa/gen0_main50 --run-id lat_trqa_iq_c2
+trqa,index_load,3,50.26,0,1000,"-c import json,sys;sys.path.insert(0,'scripts/trqa');import engine;cfg=json.load(open('collections/trqa/config.json'));e=engine.TrqaEngine(cfg);print('loaded')"
+trqa,rrf,3,136.93,0,1000,scripts/trqa/baseline_rrf_by_entity.py --queries collections/trqa/prog10_ids.txt
+trqa,gen0_static,3,108.34,0,1000,scripts/trqa/replay_gen0_static.py --subset collections/trqa/prog10_ids.txt --gen0-dir collections/trqa/gen0_main50
+trqa,evolution_stub,3,335.21,0,1000,scripts/trqa/run_campaign.py --stub --subset collections/trqa/prog10_ids.txt --gen0-dir collections/trqa/gen0_main50 --run-id lat_trqa_evo_c3
+trqa,iqagent_stub,3,311.95,0,1000,scripts/trqa/trqa_rewriter.py --stub --subset collections/trqa/prog10_ids.txt --gen0-dir collections/trqa/gen0_main50 --run-id lat_trqa_iq_c3
+sec,rrf,4,102.94,0,1000,baseline.py --config collections/sec/config.json --budget 1000 --run-id lat_sec_rrf_d4
+sec,evolution_stub,4,96.47,0,1000,run_evolution.py --stub --config collections/sec/config.json --budget 1000 --run-id lat_sec_evo_d4
+sec,iqagent_stub,4,79.82,0,1000,rewriter.py --stub --config collections/sec/config.json --budget 1000 --round-depth 150 --queries-per-call 3 --max-calls 29 --run-id lat_sec_iq_d4
+sec,rrf,5,54.14,0,1000,baseline.py --config collections/sec/config.json --budget 1000 --run-id lat_sec_rrf_d5
+sec,evolution_stub,5,68.01,0,1000,run_evolution.py --stub --config collections/sec/config.json --budget 1000 --run-id lat_sec_evo_d5
+sec,iqagent_stub,5,57.05,0,1000,rewriter.py --stub --config collections/sec/config.json --budget 1000 --round-depth 150 --queries-per-call 3 --max-calls 29 --run-id lat_sec_iq_d5
+sec,rrf,6,40.97,0,1000,baseline.py --config collections/sec/config.json --budget 1000 --run-id lat_sec_rrf_d6
+sec,evolution_stub,6,47.19,0,1000,run_evolution.py --stub --config collections/sec/config.json --budget 1000 --run-id lat_sec_evo_d6
+sec,iqagent_stub,6,49.22,0,1000,rewriter.py --stub --config collections/sec/config.json --budget 1000 --round-depth 150 --queries-per-call 3 --max-calls 29 --run-id lat_sec_iq_d6
+sec,rrf,7,39.98,0,1000,baseline.py --config collections/sec/config.json --budget 1000 --run-id lat_sec_rrf_d7
+sec,evolution_stub,7,52.33,0,1000,run_evolution.py --stub --config collections/sec/config.json --budget 1000 --run-id lat_sec_evo_d7
+sec,iqagent_stub,7,49.68,0,1000,rewriter.py --stub --config collections/sec/config.json --budget 1000 --round-depth 150 --queries-per-call 3 --max-calls 29 --run-id lat_sec_iq_d7
+sec,rrf,8,39.3,0,1000,baseline.py --config collections/sec/config.json --budget 1000 --run-id lat_sec_rrf_d8
+sec,evolution_stub,8,51.06,0,1000,run_evolution.py --stub --config collections/sec/config.json --budget 1000 --run-id lat_sec_evo_d8
+sec,iqagent_stub,8,50.7,0,1000,rewriter.py --stub --config collections/sec/config.json --budget 1000 --round-depth 150 --queries-per-call 3 --max-calls 29 --run-id lat_sec_iq_d8
+sec,rrf,9,42.76,0,1000,baseline.py --config collections/sec/config.json --budget 1000 --run-id lat_sec_rrf_d9
+sec,evolution_stub,9,58.64,0,1000,run_evolution.py --stub --config collections/sec/config.json --budget 1000 --run-id lat_sec_evo_d9
+sec,iqagent_stub,9,56.31,0,1000,rewriter.py --stub --config collections/sec/config.json --budget 1000 --round-depth 150 --queries-per-call 3 --max-calls 29 --run-id lat_sec_iq_d9
+trqa,evolution_stub_n20,1,431.1,0,20,scripts/trqa/run_campaign.py --stub --subset collections/trqa/n20_ids.txt --gen0-dir collections/trqa/gen0_n20_ctrl --run-id lat_evolution_stub_n20
+trqa,iqagent_stub_n10,1,339.5,0,10,scripts/trqa/trqa_rewriter.py --stub --subset collections/trqa/n10_ids.txt --gen0-dir collections/trqa/gen0 --run-id lat_iqagent_stub_n10
+trqa,evolution_stub_main50,1,744.04,0,50,scripts/trqa/run_campaign.py --stub --subset collections/trqa/main50_ids.txt --gen0-dir collections/trqa/gen0_main50 --run-id lat_evolution_stub_main50
+pubmed,evo_stub_nofuse,1,56.2,0,4000,run_evolution.py --stub --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --run-id lat_pm_nofuse_1
+pubmed,evo_stub_fuseall,1,36.71,0,4000,run_evolution.py --stub --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --fuse-population all --run-id lat_pm_fuseall_1
+pubmed,rrf,1,18.42,0,1000,baseline.py --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --budget 1000 --run-id lat_pm_rrf_b1000_1
+pubmed,evolution_stub,1,20.78,0,1000,run_evolution.py --stub --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --budget 1000 --fuse-population all --fuse-until 500 --run-id lat_pm_evo_b1000_1
+pubmed,rrf,1,15.2,0,2000,baseline.py --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --budget 2000 --run-id lat_pm_rrf_b2000_1
+pubmed,evolution_stub,1,23.96,0,2000,run_evolution.py --stub --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --budget 2000 --fuse-population all --fuse-until 500 --run-id lat_pm_evo_b2000_1
+pubmed,evo_stub_nofuse,2,30.95,0,4000,run_evolution.py --stub --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --run-id lat_pm_nofuse_2
+pubmed,evo_stub_fuseall,2,26.46,0,4000,run_evolution.py --stub --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --fuse-population all --run-id lat_pm_fuseall_2
+pubmed,rrf,2,14.4,0,1000,baseline.py --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --budget 1000 --run-id lat_pm_rrf_b1000_2
+pubmed,evolution_stub,2,19.19,0,1000,run_evolution.py --stub --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --budget 1000 --fuse-population all --fuse-until 500 --run-id lat_pm_evo_b1000_2
+pubmed,rrf,2,14.29,0,2000,baseline.py --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --budget 2000 --run-id lat_pm_rrf_b2000_2
+pubmed,evolution_stub,2,23.64,0,2000,run_evolution.py --stub --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --budget 2000 --fuse-population all --fuse-until 500 --run-id lat_pm_evo_b2000_2

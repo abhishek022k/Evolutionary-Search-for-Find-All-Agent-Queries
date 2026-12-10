@@ -1,0 +1,19 @@
+collection,arm,rep,seconds,rc,budget,cmd
+sec,rrf,1,57.07,0,1000,baseline.py --config collections/sec/config.json --budget 1000 --run-id lat_sec_rrf_1
+sec,evolution_stub,1,54.03,0,1000,run_evolution.py --stub --config collections/sec/config.json --budget 1000 --run-id lat_sec_evo_1
+sec,iqagent_stub,1,55.78,0,1000,rewriter.py --stub --config collections/sec/config.json --budget 1000 --round-depth 150 --queries-per-call 3 --max-calls 29 --run-id lat_sec_iq_1
+sec,rrf,2,39.44,0,1000,baseline.py --config collections/sec/config.json --budget 1000 --run-id lat_sec_rrf_2
+sec,evolution_stub,2,49.48,0,1000,run_evolution.py --stub --config collections/sec/config.json --budget 1000 --run-id lat_sec_evo_2
+sec,iqagent_stub,2,43.71,0,1000,rewriter.py --stub --config collections/sec/config.json --budget 1000 --round-depth 150 --queries-per-call 3 --max-calls 29 --run-id lat_sec_iq_2
+sec,rrf,3,35.63,0,1000,baseline.py --config collections/sec/config.json --budget 1000 --run-id lat_sec_rrf_3
+sec,evolution_stub,3,46.28,0,1000,run_evolution.py --stub --config collections/sec/config.json --budget 1000 --run-id lat_sec_evo_3
+sec,iqagent_stub,3,42.13,0,1000,rewriter.py --stub --config collections/sec/config.json --budget 1000 --round-depth 150 --queries-per-call 3 --max-calls 29 --run-id lat_sec_iq_3
+pubmed,rrf,1,15.87,0,4000,baseline.py --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --run-id lat_pm_rrf_1
+pubmed,evolution_stub,1,30.31,0,4000,run_evolution.py --stub --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --fuse-population all --fuse-until 500 --run-id lat_pm_evo_1
+pubmed,iqagent_stub,1,28.45,0,4000,rewriter.py --stub --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --round-depth 150 --queries-per-call 3 --max-calls 29 --run-id lat_pm_iq_1
+pubmed,rrf,2,15.21,0,4000,baseline.py --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --run-id lat_pm_rrf_2
+pubmed,evolution_stub,2,29.39,0,4000,run_evolution.py --stub --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --fuse-population all --fuse-until 500 --run-id lat_pm_evo_2
+pubmed,iqagent_stub,2,28.34,0,4000,rewriter.py --stub --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --round-depth 150 --queries-per-call 3 --max-calls 29 --run-id lat_pm_iq_2
+pubmed,rrf,3,14.48,0,4000,baseline.py --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --run-id lat_pm_rrf_3
+pubmed,evolution_stub,3,29.27,0,4000,run_evolution.py --stub --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --fuse-population all --fuse-until 500 --run-id lat_pm_evo_3
+pubmed,iqagent_stub,3,28.42,0,4000,rewriter.py --stub --config collections/pubmed/config.json --question antibacterials --gen0 collections/pubmed/gen0_antibacterials.json --round-depth 150 --queries-per-call 3 --max-calls 29 --run-id lat_pm_iq_3

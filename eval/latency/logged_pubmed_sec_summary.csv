@@ -1,0 +1,12 @@
+key,n,median_s,p25,p75,med_calls,med_gens
+pubmed|evolution|budget=4000,238,54.0,13.0,118.0,27.5,29.0
+sec|evolution|budget=1000,65,47.0,39.0,73.0,5.0,6.0
+pubmed|rewriter150x3_cap29|budget=4000,27,45.0,17.0,114.0,29,
+pubmed|rewriter150x3_cap28|budget=4000,21,99.0,21.0,113.0,28,
+pubmed|rewriter150|budget=4000,11,251.0,196.0,305.0,93,
+pubmed|rewriter25|budget=4000,10,112.5,69.0,196.0,294.5,
+sec|rewriter150x3_cap7|budget=1000,9,47.0,45.0,48.0,7,
+sec|rewriter150x3_cap5|budget=1000,9,27.0,5.0,38.0,5,
+pubmed|rewriter150x3_cap27|budget=4000,8,75.0,35.0,129.0,27.0,
+pubmed|rewriter150_cap29|budget=4000,5,15.0,3.0,18.0,29,
+pubmed|rewriter150x3_cap30|budget=4000,4,59.5,16.0,109.0,30.0,
