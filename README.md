@@ -34,6 +34,29 @@ evolution at 4,000, p = 0.002). On SEC, where generation 0 already reaches 98% o
 answers, fused allocation helps at every budget and the rewriter has no edge: how much
 of the answer set the first queries reach, not answer density, decides which tool pays.
 
+## Rebuilding the environment
+
+The working tree ships no `.venv`. Python 3.12:
+
+```
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements.txt          # 9 pinned direct deps
+# or, to reproduce the exact environment every result in eval/ was produced with:
+.venv/bin/pip install -r requirements-lock.txt     # 153 packages, frozen 2026-12-11
+```
+
+`sentence-transformers` pulls CUDA wheels (`nvidia-*`, `triton`) that account for
+**4.2 GB of a 6.5 GB venv** and do nothing here — `faiss-cpu` is pinned and every run in
+this project was CPU-only. On a CPU-only machine, install torch from the CPU index first
+(`pip install torch --index-url https://download.pytorch.org/whl/cpu`) and the
+environment lands near 2 GB.
+
+The collections are rebuildable too; see `collections/*/README.md`. SEC rebuilds from the
+committed `collections/sec/data/shared/filings.jsonl.xz`, PubMed in about 9 minutes from
+NLM via `scripts/pubmed/fetch_mesh.sh` + `scripts/pubmed/build_collection.py`. **TRQA
+cannot be rebuilt from this repo** — it needs the licensed corpus and ~3 h to re-embed
+3.28 M passages.
+
 ## Layout
 
 | path | what |
