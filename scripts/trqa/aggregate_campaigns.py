@@ -10,6 +10,11 @@ Two cost schemas exist and both must be read:
   trqa_rewriter.py     -> "writer_cost"     (the IQ-Agent / rewriter baseline)
 Reading only the first makes every rewriter arm look like a free stub run.
 
+WARNING: this reads whatever campaigns are on THIS disk. Run directories are
+gitignored and get cleaned up; a campaign deleted locally silently disappears from
+the regenerated CSV. The script refuses to shrink the committed file for that
+reason -- pass --force if the loss is intended.
+
 Usage: python3 scripts/trqa/aggregate_campaigns.py
 """
 import csv, json, os, re, statistics, sys
@@ -75,6 +80,14 @@ def main():
              if isinstance(v, str) and QID.match(v)]
     if leaks:
         sys.exit(f"REFUSING TO WRITE -- query-id-shaped values: {leaks}")
+
+    if os.path.exists(OUT) and "--force" not in sys.argv:
+        with open(OUT) as f:
+            existing = sum(1 for _ in f) - 1
+        if len(rows) < existing:
+            sys.exit(f"REFUSING TO WRITE -- would shrink {OUT} from {existing} to "
+                     f"{len(rows)} rows. Campaigns were deleted from eval/runs/ since "
+                     f"it was written. Re-run with --force only if that loss is intended.")
 
     with open(OUT, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
